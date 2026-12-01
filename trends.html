@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="assets/css/site.css">
-<script>try{var t=JSON.parse(localStorage.getItem("nst-theme"));if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var t=JSON.parse(localStorage.getItem("nst-theme"));if(t)document.documentElement.dataset.theme=t;var f=JSON.parse(localStorage.getItem("nst-festive")),d=new Date(),m=d.getMonth(),n=d.getDate();if(f===null)f=(m===10&&n>=20)||m===11||(m===0&&n<=6);if(f)document.documentElement.classList.add("festive")}catch(e){}</script>
 <script type="module" src="assets/js/trends.js"></script>
 </head>
 <body>

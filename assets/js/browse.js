@@ -3,17 +3,26 @@
 // column in both directions, and a star that saves an item to a shortlist kept
 // in this browser.
 import {
-  h, icon, initChrome, loadHistory, errorBox, emptyState, fmt, fmtDay, fmtStat, plural, starButton,
-  shortlist, store,
+  h, icon, initChrome, loadHistory, errorBox, emptyState, fmt, fmtDay, fmtValue, plural, starButton,
+  shortlist, store, nameLink, teamLogo,
 } from "./common.js";
-import { STATS, STAT, datesOf, cmpStr } from "./stats.js";
+import { STAT, datesOf, cmpStr } from "./stats.js";
 
 initChrome("browse.html");
 const app = document.getElementById("app");
 const KEY = "nst-browse";
-const COLS = ["games", "minutes", "points", "rebounds", "assists", "steals", "blocks", "turnovers",
-              "fg_pct", "fg3_pct", "ft_pct", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta",
-              "double_doubles", "triple_doubles"];
+// Columns by kind ("" = players and teams together: the stats both have).
+const COLS_BY_KIND = {
+  player: ["games", "minutes", "points", "rebounds", "assists", "steals", "blocks", "turnovers",
+           "fg_pct", "fg3_pct", "ft_pct", "ts_pct", "efg_pct", "fg3a_share", "ft_rate", "ast_to",
+           "pts36", "reb36", "ast36", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "double_doubles", "triple_doubles"],
+  team: ["games", "wins", "losses", "win_pct", "points", "opp_points", "margin", "ortg", "drtg", "net_rtg", "pace",
+         "rebounds", "assists", "steals", "blocks", "turnovers", "fg_pct", "fg3_pct", "ft_pct", "ts_pct", "efg_pct",
+         "opp_fg_pct", "opp_fg3_pct", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta"],
+  "": ["games", "points", "rebounds", "assists", "steals", "blocks", "turnovers", "fg_pct", "fg3_pct", "ft_pct",
+       "ts_pct", "efg_pct", "fg3a_share", "ast_to", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta"],
+};
+let COLS = COLS_BY_KIND.player;
 
 try {
   render(await loadHistory());
@@ -50,7 +59,7 @@ function render(rows) {
   const posSel = h("select", {}, h("option", { value: "", text: "All positions" }),
     positions.map((p) => h("option", { value: p, text: { G: "Guards (G)", F: "Forwards (F)", C: "Centers (C)" }[p] || p })));
   const minInput = h("input", { type: "number", min: 0, max: 82, step: 1, inputmode: "numeric", "aria-label": "Minimum games" });
-  const sortSel = h("select", {}, COLS.map((c) => h("option", { value: c, text: STAT[c].label })));
+  const sortSel = h("select", {});
   const dirBtn = h("button", { class: "btn", type: "button" });
   const starOnly = h("input", { type: "checkbox" });
   const count = h("span", { class: "result-count", "aria-live": "polite" });
@@ -66,7 +75,8 @@ function render(rows) {
         h("div", { class: "eyebrow", text: `Browse · stats through ${fmtDay(day)}` }),
         h("h1", { text: "Every player and team" }),
         h("p", { class: "lede", text: "Filter by kind, team, position and games played, search by name, and sort any column. "
-          + "Star a row to keep it on your shortlist; it stays in this browser and shows up on the Trends chart." }))),
+          + "Players add efficiency (true shooting, effective FG%, per-36); teams add records and ratings per 100 possessions. "
+          + "Click a name for its page. Star a row to keep it on your shortlist; it stays in this browser and shows up on the Trends chart." }))),
     shortBar,
     h("div", { class: "controls" },
       h("label", { class: "field" }, "Search", search),
@@ -135,6 +145,9 @@ function render(rows) {
   }
 
   function paint() {
+    COLS = COLS_BY_KIND[state.kind] || COLS_BY_KIND[""];
+    if (!COLS.includes(state.sort)) { state.sort = "points"; state.dir = "desc"; }
+    sortSel.replaceChildren(...COLS.map((c) => h("option", { value: c, text: STAT[c].label })));
     sortSel.value = state.sort;
     dirBtn.textContent = state.dir === "asc" ? "▲ Low to high" : "▼ High to low";
     dirBtn.setAttribute("aria-label", `Sort direction: ${state.dir === "asc" ? "ascending" : "descending"}`);
@@ -153,10 +166,10 @@ function render(rows) {
         COLS.map(header))),
       h("tbody", {}, list.map((r) => h("tr", {},
         h("td", {}, starButton(r, () => { if (state.starred) paint(); })),
-        h("td", { class: "name", text: r.item }),
-        h("td", { text: r.kind === "team" ? "–" : r.team }),
+        h("td", { class: "name" }, nameLink(r)),
+        h("td", {}, h("span", { class: "team-cell" }, teamLogo(r.team, 16), r.kind === "team" ? "" : r.team)),
         h("td", { text: r.position || "–" }),
-        COLS.map((c) => h("td", { class: `n${state.sort === c ? " hl" : ""}`, text: fmtStat(r[c], STAT[c].digits) })))))));
+        COLS.map((c) => h("td", { class: `n${state.sort === c ? " hl" : ""}`, text: fmtValue(c, r[c]) })))))));
   }
 
   search.addEventListener("input", () => { state.q = search.value; paint(); });

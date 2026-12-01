@@ -1,6 +1,7 @@
-// Shared by all three pages: the nav bar, theme, data loading, CSV parsing,
-// date and number formatting, the shortlist, and the service worker.
-import { toRows } from "./stats.js";
+// Shared by every page: the nav bar, theme, holiday decorations, data
+// loading, CSV parsing, date and number formatting, headshots and logos, the
+// shortlist, and the service worker.
+import { toRows, STAT } from "./stats.js";
 
 export const DATA = { history: "data/history.csv", status: "data/status.json" };
 export const REPO_URL = "https://github.com/chuckstew460-collab/nba-stat-tracker";
@@ -8,6 +9,7 @@ export const REPO_URL = "https://github.com/chuckstew460-collab/nba-stat-tracker
 const PAGES = [
   ["index.html", "Today"],
   ["browse.html", "Browse"],
+  ["compare.html", "Compare"],
   ["trends.html", "Trends"],
 ];
 
@@ -41,6 +43,9 @@ const ICONS = {
   moon: '<path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
   sun: '<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   x: '<path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  snowflake: '<path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M9.5 4l2.5 2.5L14.5 4M9.5 20l2.5-2.5 2.5 2.5M4.2 10.6l3.4-.9-.9-3.4M19.8 13.4l-3.4.9.9 3.4M4.2 13.4l3.4.9-.9 3.4M19.8 10.6l-3.4-.9.9-3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
+  pause: '<path d="M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z" fill="currentColor"/>',
 };
 
 export function icon(name, cls = "") {
@@ -72,23 +77,107 @@ function applyTheme(theme) {
 }
 applyTheme(store("nst-theme"));
 
+// ------------------------------------------------------------------ holiday decorations
+// Snow, string lights, trees and Santa hats. On by default from Nov 20 to
+// Jan 6; the snowflake button in the nav turns them on or off for good.
+// Each page's <head> applies the saved choice before first paint too.
+const FESTIVE_KEY = "nst-festive";
+export function festiveSeason(d = new Date()) {
+  const m = d.getMonth(), day = d.getDate();
+  return (m === 10 && day >= 20) || m === 11 || (m === 0 && day <= 6);
+}
+export const isFestive = () => document.documentElement.classList.contains("festive");
+function applyFestive(on) { document.documentElement.classList.toggle("festive", Boolean(on)); }
+applyFestive(store(FESTIVE_KEY) ?? festiveSeason());
+
+const svgFrom = (markup) => {
+  const wrap = document.createElement("span");
+  wrap.innerHTML = markup.trim();
+  return wrap.firstChild;
+};
+
+// A Santa hat that sits on a headshot (or the brand mark). Hidden unless festive.
+export function santaHat(cls = "hat") {
+  return svgFrom(`<svg class="${cls}" viewBox="0 0 64 50" aria-hidden="true">
+    <path d="M8 38C10 21 18 7 32 5.5 44 4.5 53 10 55.5 21 50.5 16.5 44.5 16.5 41.5 20.5 39.5 26.5 44 33 49.5 38Z" fill="#d42f2f"/>
+    <path d="M41.5 20.5C39.5 26.5 44 33 49.5 38H42C38 32 37.5 25.5 41.5 20.5Z" fill="#a51d21"/>
+    <path d="M14 30C18 18 25 11 33 9" fill="none" stroke="#ef6b62" stroke-width="2.2" stroke-linecap="round" opacity=".7"/>
+    <rect x="3.5" y="34" width="52" height="13" rx="6.5" fill="#fbfaf6" stroke="#ddd8cc" stroke-width="1.2"/>
+    <circle cx="56" cy="23" r="6.5" fill="#fbfaf6" stroke="#ddd8cc" stroke-width="1.2"/>
+  </svg>`);
+}
+
+// A decorated tree: basketball ornaments, lights and a star.
+export function christmasTree(cls = "xmas-tree") {
+  return svgFrom(`<svg class="${cls}" viewBox="0 0 120 150" aria-hidden="true">
+    <rect x="52" y="128" width="16" height="16" rx="2" fill="#7a4a2a"/>
+    <path d="M60 14 98 62H82L108 98H86L114 132H6L34 98H12L38 62H22Z" fill="#1f7a45"/>
+    <path d="M60 14 98 62H82L108 98H86L114 132H60Z" fill="#17643a"/>
+    <path d="M30 70Q60 84 92 66M22 106Q62 122 100 102" fill="none" stroke="#f4d27a" stroke-width="2" stroke-linecap="round"/>
+    <g class="orn"><circle cx="45" cy="80" r="7" fill="#e8772e"/><path d="M38 80h14M45 73v14M40 75.5q5 4.5 0 9M50 75.5q-5 4.5 0 9" stroke="#3b1d0c" stroke-width="1.1" fill="none"/></g>
+    <g class="orn"><circle cx="78" cy="112" r="7" fill="#e8772e"/><path d="M71 112h14M78 105v14M73 107.5q5 4.5 0 9M83 107.5q-5 4.5 0 9" stroke="#3b1d0c" stroke-width="1.1" fill="none"/></g>
+    <circle cx="74" cy="72" r="5" fill="#d42f2f"/><circle cx="36" cy="112" r="5" fill="#2a78d6"/>
+    <circle cx="60" cy="46" r="4.5" fill="#d42f2f"/><circle cx="96" cy="120" r="4" fill="#f4d27a"/>
+    <circle class="tw" cx="52" cy="62" r="2.4" fill="#fff6c9"/><circle class="tw" cx="86" cy="96" r="2.4" fill="#fff6c9"/>
+    <circle class="tw" cx="26" cy="124" r="2.4" fill="#fff6c9"/><circle class="tw" cx="62" cy="100" r="2.4" fill="#fff6c9"/>
+    <path class="star" d="M60 2l3.6 7.4 8.1 1.2-5.9 5.7 1.4 8.1L60 20.6l-7.2 3.8 1.4-8.1-5.9-5.7 8.1-1.2z" fill="#f5c542" stroke="#c98500" stroke-width="1"/>
+  </svg>`);
+}
+
+// "N days to the Christmas Day games": from Nov 1 to Dec 25, festive only.
+export function christmasCountdown(d = new Date()) {
+  const y = d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear();
+  const xmas = new Date(y, 11, 25);
+  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((xmas - today) / 86400000);
+  if (days < 0 || days > 55) return null;
+  return h("span", { class: "countdown festive-only" }, christmasTree("tree-icon"),
+    days === 0 ? "It's the NBA's Christmas Day slate!"
+      : h("span", {}, h("strong", { text: `${days} day${days === 1 ? "" : "s"}` }), " to the NBA's Christmas Day games"));
+}
+
 // ------------------------------------------------------------------ nav bar, footer, PWA
 export function initChrome(current) {
   const nav = document.getElementById("site-nav");
   nav.className = "nav";
+  const brandMark = h("span", { class: "brand-mark" },
+    h("img", { src: "assets/icons/favicon.svg", alt: "", width: 30, height: 30 }), santaHat("hat brand-hat"));
   nav.replaceChildren(
     h("div", { class: "nav-inner" },
       h("a", { class: "brand", href: "index.html" },
-        h("img", { src: "assets/icons/favicon.svg", alt: "", width: 30, height: 30 }),
+        brandMark,
         h("span", { class: "brand-name" }, "Stat Tracker", h("small", { text: "NBA · daily" }))),
       h("nav", { class: "nav-links", "aria-label": "Pages" },
         PAGES.map(([href, label]) =>
           h("a", { href, "aria-current": href === current ? "page" : null, text: label }))),
       h("div", { class: "nav-tools" },
         h("button", { class: "install-btn", id: "install-btn", hidden: true, type: "button", text: "Install app" }),
+        h("button", { class: "icon-btn", id: "festive-btn", type: "button" }, icon("snowflake")),
         h("button", { class: "icon-btn", id: "theme-btn", type: "button" }))),
+    h("div", { class: "lights festive-only", "aria-hidden": "true" },
+      Array.from({ length: 64 }, () => h("i"))),
     h("div", { class: "offline-banner", id: "offline-banner", hidden: true,
                text: "You're offline. Showing the last data this device loaded." }));
+
+  if (!document.querySelector(".snow")) {
+    document.body.prepend(h("div", { class: "snow festive-only", "aria-hidden": "true" },
+      h("div", { class: "layer l1" }), h("div", { class: "layer l2" }), h("div", { class: "layer l3" })));
+  }
+  const festiveBtn = document.getElementById("festive-btn");
+  const paintFestiveBtn = () => {
+    const on = isFestive();
+    festiveBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    festiveBtn.setAttribute("aria-label", on ? "Turn holiday decorations off" : "Turn holiday decorations on");
+    festiveBtn.title = festiveBtn.getAttribute("aria-label");
+  };
+  festiveBtn.addEventListener("click", () => {
+    const next = !isFestive();
+    applyFestive(next);
+    store(FESTIVE_KEY, next);
+    paintFestiveBtn();
+    window.dispatchEvent(new Event("festivechange"));
+  });
+  paintFestiveBtn();
 
   const themeBtn = document.getElementById("theme-btn");
   const paintThemeBtn = () => {
@@ -108,8 +197,9 @@ export function initChrome(current) {
 
   const foot = document.getElementById("site-foot");
   if (foot) {
-    foot.replaceChildren(h("div", { class: "inner" },
-      h("span", { text: "Unofficial fan project. Stats from ESPN's public API, pulled once a day by GitHub Actions." }),
+    foot.replaceChildren(h("div", { class: "treeline festive-only", "aria-hidden": "true" }), h("div", { class: "inner" },
+      h("span", { text: "Unofficial fan project. Stats from ESPN's public API, pulled once a day by GitHub Actions. "
+        + "Headshots and logos load from ESPN." }),
       h("span", {},
         h("a", { href: REPO_URL, text: "Source & data" }), " · ",
         h("a", { href: `${REPO_URL}/issues`, text: "Daily issues" }))));
@@ -240,6 +330,51 @@ export function delta(v, { digits = 1, lowerIsBetter = false, quiet = false } = 
 
 // Player name with team (players) or the team name (teams)
 export const who = (r) => (r.kind === "player" && r.team ? `${r.item} · ${r.team}` : r.item);
+
+// Any stat value as the pages show it (win % as .750, streaks as W3 / L2).
+export function fmtValue(key, v) {
+  const m = STAT[key];
+  if (v == null || Number.isNaN(v)) return "–";
+  if (key === "win_pct") return v.toFixed(3).replace(/^0(?=\.)/, "");
+  if (key === "streak") return v > 0 ? `W${v}` : v < 0 ? `L${-v}` : "–";
+  if (key === "games_behind") return v === 0 ? "–" : fmtStat(v, Number.isInteger(v) ? 0 : 1);
+  if (m && m.signed) return fmtSigned(v, m.digits);
+  return fmtStat(v, m ? m.digits : 1);
+}
+
+// ------------------------------------------------------------------ profile links, headshots, logos
+export const profileHref = (id) => `profile.html?id=${encodeURIComponent(id)}`;
+export function nameLink(r, text = r.item) {
+  return h("a", { class: "name-link", href: profileHref(r.item_id), text });
+}
+
+// ESPN's image server: headshots by athlete id, logos by team abbreviation,
+// resized on ESPN's side (a full headshot is ~200 KB; these are ~30 KB).
+const ESPN_IMG = "https://a.espncdn.com/combiner/i?img=";
+export const headshotUrl = (itemId) => `${ESPN_IMG}/i/headshots/nba/players/full/${itemId.replace(/^player-/, "")}.png&w=200&h=146`;
+export const logoUrl = (abbr) => `${ESPN_IMG}/i/teamlogos/nba/500/${String(abbr).toLowerCase()}.png&w=80&h=80`;
+const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+
+// A round headshot (players) or logo (teams); hat: a Santa hat on top when festive.
+export function avatar(r, { size = 56, hat = false } = {}) {
+  const isTeam = r.kind === "team";
+  const ph = h("span", { class: `ph${isTeam ? " team" : ""}` });
+  const img = h("img", { src: isTeam ? logoUrl(r.team) : headshotUrl(r.item_id), alt: "", loading: "lazy",
+                         decoding: "async", crossorigin: "anonymous" });
+  img.addEventListener("error", () => { ph.replaceChildren(h("span", { class: "initials", text: isTeam ? r.team : initials(r.item) })); });
+  ph.append(img);
+  return h("span", { class: `avatar${hat ? " has-hat" : ""}`, style: `--size:${size}px` }, ph, hat ? santaHat() : null);
+}
+
+// A small team logo with the abbreviation as its fallback.
+export function teamLogo(abbr, size = 22) {
+  if (!abbr) return null;
+  const wrap = h("span", { class: "logo", style: `--size:${size}px`, title: abbr });
+  const img = h("img", { src: logoUrl(abbr), alt: "", loading: "lazy", decoding: "async", crossorigin: "anonymous" });
+  img.addEventListener("error", () => { wrap.replaceChildren(h("span", { class: "abbr", text: abbr })); });
+  wrap.append(img);
+  return wrap;
+}
 
 // ------------------------------------------------------------------ shortlist (this browser only)
 const SHORTLIST_KEY = "nst-shortlist";

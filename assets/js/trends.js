@@ -3,12 +3,12 @@
 // changes as the history grows.
 import {
   h, icon, initChrome, loadHistory, errorBox, emptyState, fmt, fmtDay, fmtStat, fmtSigned, plural,
-  shortlist, store,
+  shortlist, store, profileHref,
 } from "./common.js";
-import { lines, hbars, columns, tableView, SERIES } from "./charts.js";
+import { lines, hbars, columns, tableView, scatter, race, SERIES } from "./charts.js";
 import {
-  STATS, STAT, MOVE_MIN_GAMES, datesOf, leaders, scoringRace, risersFallers, dailyMoves, leagueShooting,
-  teamScoring, cmpStr,
+  STAT, MOVE_MIN_GAMES, datesOf, leaders, scoringRace, risersFallers, dailyMoves, leagueShooting,
+  teamScoring, cmpStr, statsFor, raceFrames, teamGames, qualifies,
 } from "./stats.js";
 
 initChrome("trends.html");
@@ -36,11 +36,103 @@ function render(rows) {
           + `${fmt(rows.length)} rows. Every number on this page is computed in your browser from data/history.csv, `
           + "so the findings update as the history grows." }))),
     explorer(rows, dates),
+    replay(rows),
     findingScoringRace(rows, dates),
     findingRisers(rows, dates),
     findingBiggestDay(rows, dates),
     findingShooting(rows, dates),
-    findingTeams(rows));
+    findingTeams(rows),
+    findingEfficiency(rows, dates),
+    findingRatings(rows, dates));
+}
+
+// ------------------------------------------------------------------ replay: the top 10 scorers, day by day
+function replay(rows) {
+  const frames = raceFrames(rows, "points", 10);
+  const box = h("div", {});
+  race(box, { frames, name: "points per game" });
+  const last = frames[frames.length - 1];
+  return h("section", { class: "card finding" },
+    h("div", { class: "f-head" }, h("div", { class: "f-num", text: "Replay" }),
+      h("h2", { text: "The scoring race, day by day" })),
+    h("div", { class: "f-body" }, h("p", { text: `The 10 qualified players with the most points per game on each day of the history${last ? `, ${fmtDay(frames[0].date)} to ${fmtDay(last.date)}` : ""}. `
+      + "Press play, or drag the slider to any day. Every bar uses the same scale, so a longer bar is a higher average on any day." })),
+    h("div", { class: "f-chart" }, box),
+    tableView([{ key: "date", label: "Date" }, { key: "rank", label: "#", num: true, digits: 0 }, { key: "item", label: "Player" },
+               { key: "team", label: "Team" }, { key: "value", label: "PPG", num: true }],
+      frames.flatMap((f) => f.top.map((t, i) => ({ date: f.date, rank: i + 1, ...t }))), "Show every day's top 10"));
+}
+
+// ------------------------------------------------------------------ 6. scoring volume vs efficiency
+function findingEfficiency(rows, dates) {
+  const day = dates[dates.length - 1];
+  const dayRows = rows.filter((r) => r.date === day);
+  const tg = teamGames(dayRows);
+  const pool = dayRows.filter((r) => r.kind === "player" && r.ts_pct != null && r.points != null && qualifies(r, "points", tg)
+    && (r.minutes ?? 0) >= 20);
+  if (pool.length < 5) return finding(6, "Scoring efficiency needs more qualified players", ["Not enough qualified players with 20+ minutes yet."]);
+  const totPts = pool.reduce((s, r) => s + r.points_total, 0);
+  const totShots = pool.reduce((s, r) => s + 2 * (r.fga + 0.44 * r.fta), 0);
+  const avgTs = Math.round((1000 * totPts) / totShots) / 10;
+  const byPts = [...pool].sort((a, b) => b.points - a.points || cmpStr(a.item_id, b.item_id));
+  const top = byPts.slice(0, 15);
+  const best = [...top].sort((a, b) => b.ts_pct - a.ts_pct || cmpStr(a.item_id, b.item_id))[0];
+  const worst = [...top].sort((a, b) => a.ts_pct - b.ts_pct || cmpStr(a.item_id, b.item_id))[0];
+  const labelIds = new Set([...byPts.slice(0, 6), best, worst].map((r) => r.item_id));
+  const posColor = { G: SERIES[0], F: SERIES[1], C: SERIES[2] };
+  const chart = h("div", {});
+  scatter(chart, {
+    points: pool.map((r) => ({ id: r.item_id, x: r.points, y: r.ts_pct, label: r.item, note: `${r.team} · ${r.position} · ${fmtStat(r.minutes)} min`,
+                               color: posColor[r.position] || SERIES[3], href: profileHref(r.item_id) })),
+    xLabel: "Points per game", yLabel: "True shooting %", yUnit: "%", refY: avgTs, refLabel: `average ${fmtStat(avgTs)}%`,
+    legend: [{ name: "Guards", color: posColor.G }, { name: "Forwards", color: posColor.F }, { name: "Centers", color: posColor.C }],
+    labelIds, ariaLabel: "Points per game against true shooting percentage, qualified players",
+  });
+  const title = `Among the top 15 scorers, ${best.item} is the most efficient (${fmtStat(best.ts_pct)}% true shooting); ${worst.item} the least (${fmtStat(worst.ts_pct)}%)`;
+  return finding(6, title, [
+    h("p", {}, `Volume and efficiency together: each dot is one of ${pool.length} qualified players with 20+ minutes a game on ${fmtDay(day)}. `
+      + `Up is more efficient, right is more points. The line is their combined true shooting, ${fmtStat(avgTs)}%. Click a dot for the player's page.`),
+    h("p", { class: "method", text: "How it's computed: true shooting % = 100 × points ÷ (2 × (FGA + 0.44 × FTA)), from each player's season totals. "
+      + "It counts threes and free throws, which plain FG% doesn't. The average weights every shot equally (sum of points ÷ sum of shot attempts)." }),
+  ], chart, tableView(
+    [{ key: "item", label: "Player" }, { key: "team", label: "Team" }, { key: "position", label: "Pos" },
+     { key: "points", label: "PPG", num: true }, { key: "ts_pct", label: "TS%", num: true }, { key: "efg_pct", label: "eFG%", num: true },
+     { key: "fg3a_share", label: "3PA share", num: true }, { key: "ft_rate", label: "FT rate", num: true }],
+    byPts, `Show all ${pool.length} players`));
+}
+
+// ------------------------------------------------------------------ 7. team offense vs defense
+function findingRatings(rows, dates) {
+  const day = dates[dates.length - 1];
+  const teams = rows.filter((r) => r.date === day && r.kind === "team" && r.ortg != null && r.drtg != null);
+  if (teams.length < 2) return finding(7, "Team ratings need the team source", ["No team rows with ratings yet."]);
+  const avgO = Math.round(teams.reduce((s, r) => s + r.ortg, 0) / teams.length * 10) / 10;
+  const avgD = Math.round(teams.reduce((s, r) => s + r.drtg, 0) / teams.length * 10) / 10;
+  const byNet = [...teams].sort((a, b) => b.net_rtg - a.net_rtg || cmpStr(a.item_id, b.item_id));
+  const best = byNet[0], worst = byNet[byNet.length - 1];
+  const bestO = [...teams].sort((a, b) => b.ortg - a.ortg || cmpStr(a.item_id, b.item_id))[0];
+  const bestD = [...teams].sort((a, b) => a.drtg - b.drtg || cmpStr(a.item_id, b.item_id))[0];
+  const chart = h("div", {});
+  scatter(chart, {
+    points: teams.map((r) => ({ id: r.item_id, x: r.ortg, y: r.drtg, label: r.item, logo: r.team,
+                                note: `Net ${fmtSigned(r.net_rtg)}${r.wins != null ? ` · ${r.wins}–${r.losses}` : ""}`, href: profileHref(r.item_id) })),
+    xLabel: "Offensive rating", yLabel: "Defensive rating (fewer allowed is higher)", invertY: true,
+    refX: avgO, refY: avgD, refLabel: `average defense ${fmtStat(avgD)}`, height: 420,
+    ariaLabel: "Offensive rating against defensive rating for every team",
+  });
+  const title = `The ${best.item} have the best net rating, ${fmtSigned(best.net_rtg)} points per 100 possessions`;
+  return finding(7, title, [
+    h("p", {}, `Top right is good at both ends. `, h("strong", { text: bestO.item }), ` score the most per possession (${fmtStat(bestO.ortg)}), `,
+      h("strong", { text: bestD.item }), ` allow the fewest (${fmtStat(bestD.drtg)}). `,
+      `At the bottom, the ${worst.item} are ${fmtSigned(worst.net_rtg)} per 100. Per possession takes pace out of it: a fast team scores more points without being better.`),
+    h("p", { class: "method", text: "How it's computed: possessions = ½ × (the team's FGA + 0.44 × FTA − offensive rebounds + turnovers, plus the same for its opponents). "
+      + "Offensive rating = 100 × points ÷ possessions; defensive rating = 100 × points allowed ÷ possessions; net = the difference. "
+      + `The defense axis runs downward so better defenses sit higher. The lines are the plain averages of the 30 teams: ${fmtStat(avgO)} on offense, ${fmtStat(avgD)} on defense.` }),
+  ], chart, tableView(
+    [{ key: "item", label: "Team" }, { key: "ortg", label: "ORTG", num: true }, { key: "drtg", label: "DRTG", num: true },
+     { key: "net_rtg", label: "Net", num: true, signed: true }, { key: "pace", label: "Pace", num: true },
+     { key: "margin", label: "Margin/game", num: true, signed: true }],
+    byNet, "Show all teams"));
 }
 
 function finding(n, title, paragraphs, chart, table) {
@@ -61,8 +153,14 @@ function explorer(rows, dates) {
   const names = {};
   for (const r of rows) names[r.item_id] = r;   // latest row per item wins (rows are date-sorted)
 
-  const statSel = h("select", {}, STATS.map((s) => h("option", { value: s.key, text: s.label })));
-  statSel.value = state.stat;
+  const statSel = h("select", {});
+  const paintStats = () => {
+    const list = statsFor(state.kind);
+    if (!list.some((s) => s.key === state.stat)) state.stat = "points";
+    statSel.replaceChildren(...list.map((s) => h("option", { value: s.key, text: s.label })));
+    statSel.value = state.stat;
+  };
+  paintStats();
   const seg = h("div", { class: "seg", role: "group", "aria-label": "Items" });
   const listId = "trend-items";
   const picker = h("input", { type: "search", list: listId, placeholder: "Add a player or team…", "aria-label": "Add an item to the chart" });
@@ -103,7 +201,7 @@ function explorer(rows, dates) {
     store("nst-trends", { stat: state.stat, kind: state.kind });
     seg.replaceChildren(...[["player", "Players"], ["team", "Teams"]].map(([k, t]) =>
       h("button", { type: "button", "aria-pressed": state.kind === k ? "true" : "false", text: t,
-                    onclick: () => { if (state.kind !== k) { state.kind = k; setPicked(defaults()); paintOptions(); paint(); } } })));
+                    onclick: () => { if (state.kind !== k) { state.kind = k; setPicked(defaults()); paintOptions(); paintStats(); paint(); } } })));
     const meta = STAT[state.stat];
     chips.replaceChildren(
       ...state.picked.map((p) => h("span", { class: "chip" },

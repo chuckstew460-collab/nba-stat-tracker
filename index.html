@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Today · NBA Stat Tracker</title>
-<meta name="description" content="Today's NBA league leaders and the biggest moves since the last daily run, from ESPN stats.">
+<meta name="description" content="Last night's NBA box scores, league leaders, who's hot, the standings and the biggest moves, from ESPN stats.">
 <meta name="theme-color" content="#0f1b2d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="assets/css/site.css">
-<script>try{var t=JSON.parse(localStorage.getItem("nst-theme"));if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var t=JSON.parse(localStorage.getItem("nst-theme"));if(t)document.documentElement.dataset.theme=t;var f=JSON.parse(localStorage.getItem("nst-festive")),d=new Date(),m=d.getMonth(),n=d.getDate();if(f===null)f=(m===10&&n>=20)||m===11||(m===0&&n<=6);if(f)document.documentElement.classList.add("festive")}catch(e){}</script>
 <script type="module" src="assets/js/today.js"></script>
 </head>
 <body>

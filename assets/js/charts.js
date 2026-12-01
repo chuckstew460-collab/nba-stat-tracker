@@ -2,7 +2,7 @@
 // diverging) bars, day columns, one shared tooltip, and a table view for
 // every chart. Colors are CSS custom properties (var(--s1) ...), so light and
 // dark themes switch without redrawing.
-import { h, fmt, fmtDay, fmtStat, fmtSigned } from "./common.js";
+import { h, icon, fmt, fmtDay, fmtStat, fmtSigned, logoUrl, santaHat } from "./common.js";
 
 const NS = "http://www.w3.org/2000/svg";
 function s(tag, attrs = {}) {
@@ -275,4 +275,207 @@ export function tableView(cols, rows, summary = "Show the numbers") {
         h("thead", {}, h("tr", {}, cols.map((c) => h("th", { class: c.num ? "n" : null, scope: "col", text: c.label })))),
         h("tbody", {}, rows.map((r) => h("tr", {},
           cols.map((c) => h("td", { class: c.num ? "n" : null, text: cell(c, r) }))))))));
+}
+
+// ------------------------------------------------------------------ scatter
+// points: [{ id, x, y, label, note, color, logo (team abbr: drawn as the mark), href }]
+// legend: [{ name, color }] (two or more series); labelIds: ids to label on the chart;
+// refX / refY: reference lines (e.g. league averages) with refLabel.
+export function scatter(container, { points, xLabel, yLabel, xDigits = 1, yDigits = 1, xUnit = "", yUnit = "",
+                                     height = 380, legend: keys = [], labelIds = new Set(), refX = null, refY = null,
+                                     refLabel = "league average", invertY = false, ariaLabel = "" }) {
+  const box = h("div", { class: "chart scatter" });
+  const plot = h("div", { class: "plot" });
+  if (keys.length > 1) box.append(legend(keys));
+  box.append(plot);
+  container.replaceChildren(box);
+
+  mount(plot, (W) => {
+    const logos = points.some((p) => p.logo);
+    const m = { l: 52, r: logos ? 24 : 18, t: 26, b: 44 };
+    const pw = W - m.l - m.r, ph = height - m.t - m.b;
+    if (!points.length) { plot.append(h("div", { class: "empty", text: "No points to plot yet." })); return; }
+    const xt = niceTicks(Math.min(...points.map((p) => p.x)), Math.max(...points.map((p) => p.x)), Math.max(3, Math.round(pw / 110)));
+    const yt = niceTicks(Math.min(...points.map((p) => p.y)), Math.max(...points.map((p) => p.y)), 5);
+    const [x0, x1] = [xt[0], xt[xt.length - 1]], [y0, y1] = [yt[0], yt[yt.length - 1]];
+    const x = (v) => m.l + ((v - x0) / (x1 - x0)) * pw;
+    // invertY puts low values at the top (for stats where lower is better)
+    const y = (v) => m.t + (invertY ? (v - y0) / (y1 - y0) : 1 - (v - y0) / (y1 - y0)) * ph;
+    const svg = s("svg", { width: W, height, viewBox: `0 0 ${W} ${height}`, role: "img", "aria-label": ariaLabel });
+
+    for (const t of yt) {
+      svg.append(s("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), class: "gridline" }));
+      svg.append(txt({ x: m.l - 8, y: y(t) + 4, "text-anchor": "end", class: "tick" }, tickText(t) + yUnit));
+    }
+    for (const t of xt) {
+      svg.append(s("line", { x1: x(t), x2: x(t), y1: m.t, y2: m.t + ph, class: "gridline" }));
+      svg.append(txt({ x: x(t), y: m.t + ph + 18, "text-anchor": "middle", class: "tick" }, tickText(t) + xUnit));
+    }
+    svg.append(s("line", { x1: m.l, x2: W - m.r, y1: m.t + ph, y2: m.t + ph, class: "baseline" }));
+    svg.append(txt({ x: m.l + pw, y: height - 6, "text-anchor": "end", class: "tick strong" }, `${xLabel} →`));
+    svg.append(txt({ x: m.l - 8, y: 14, "text-anchor": "start", class: "tick strong" }, `↑ ${yLabel}`));
+    if (refX != null) {
+      svg.append(s("line", { x1: x(refX), x2: x(refX), y1: m.t, y2: m.t + ph, class: "refline" }));
+    }
+    if (refY != null) {
+      svg.append(s("line", { x1: m.l, x2: W - m.r, y1: y(refY), y2: y(refY), class: "refline" }));
+      svg.append(txt({ x: m.l + 6, y: y(refY) - 5, "text-anchor": "start", class: "tick ref-label" }, refLabel));
+    }
+
+    const pos = points.map((p) => ({ p, cx: x(p.x), cy: y(p.y) }));
+    const marks = new Map();
+    for (const q of pos) {
+      let mark;
+      if (q.p.logo) {
+        mark = s("g", { class: "logo-mark" });
+        mark.append(s("circle", { cx: q.cx, cy: q.cy, r: 14, class: "logo-bg" }));
+        const im = s("image", { x: q.cx - 11, y: q.cy - 11, width: 22, height: 22, href: logoUrl(q.p.logo) });
+        im.addEventListener("error", () => { im.remove(); mark.append(txt({ x: q.cx, y: q.cy + 4, "text-anchor": "middle", class: "tick strong" }, q.p.logo)); });
+        mark.append(im);
+      } else {
+        mark = s("circle", { cx: q.cx, cy: q.cy, r: 5, class: "dot", style: `fill:${q.p.color || "var(--s1)"}` });
+      }
+      marks.set(q.p.id, mark);
+      svg.append(mark);
+    }
+    // direct labels for the chosen few; skip one that would overlap another
+    const placed = [];
+    for (const q of pos.filter((q) => labelIds.has(q.p.id))) {
+      const w = q.p.label.length * 6.6 + 4, left = q.cx + 9 + w > W - 4;
+      const bx = left ? q.cx - 9 - w : q.cx + 9, by = q.cy - 8;
+      if (placed.some((b) => bx < b.x + b.w && bx + w > b.x && by < b.y + 16 && by + 16 > b.y)) continue;
+      placed.push({ x: bx, y: by, w });
+      svg.append(txt({ x: left ? q.cx - 9 : q.cx + 9, y: q.cy + 4, "text-anchor": left ? "end" : "start", class: "point-label" }, q.p.label));
+    }
+
+    // nearest point within 28px gets the tooltip; a click opens its page
+    const ring = s("circle", { r: 9, class: "hover-ring", visibility: "hidden" });
+    const hit = s("rect", { x: 0, y: 0, width: W, height, class: "hit" });
+    svg.append(ring, hit);
+    let near = null;
+    const find = (e) => {
+      const r = svg.getBoundingClientRect();
+      const px = e.clientX - r.left, py = e.clientY - r.top;
+      let best = null, bestD = 28 * 28;
+      for (const q of pos) {
+        const d = (q.cx - px) ** 2 + (q.cy - py) ** 2;
+        if (d < bestD) { best = q; bestD = d; }
+      }
+      return best;
+    };
+    hit.addEventListener("pointermove", (e) => {
+      near = find(e);
+      if (!near) { ring.setAttribute("visibility", "hidden"); hit.style.cursor = "default"; hideTip(); return; }
+      ring.setAttribute("cx", near.cx); ring.setAttribute("cy", near.cy);
+      ring.setAttribute("r", near.p.logo ? 17 : 9);
+      ring.setAttribute("visibility", "visible");
+      hit.style.cursor = near.p.href ? "pointer" : "default";
+      showTip(e.clientX, e.clientY, near.p.label, [
+        { value: fmtStat(near.p.x, xDigits) + xUnit, label: xLabel, color: near.p.logo ? null : near.p.color },
+        { value: fmtStat(near.p.y, yDigits) + yUnit, label: yLabel },
+        ...(near.p.note ? [{ value: "", label: near.p.note }] : [])]);
+    });
+    hit.addEventListener("pointerleave", () => { ring.setAttribute("visibility", "hidden"); hideTip(); });
+    hit.addEventListener("click", (e) => { const q = find(e); if (q && q.p.href) location.href = q.p.href; });
+    plot.append(svg);
+  });
+}
+
+// ------------------------------------------------------------------ bar race
+// frames: [{ date, top: [{ item_id, item, team, value }] }]. One fixed scale for
+// every frame (0 to the largest value), so bar lengths compare across days.
+export function race(container, { frames, digits = 1, name = "", rowHeight = 34, interval = 900 }) {
+  if (!frames.length) { container.replaceChildren(h("div", { class: "empty", text: "No days to replay yet." })); return; }
+  const n = Math.max(...frames.map((f) => f.top.length));
+  const max = Math.max(...frames.flatMap((f) => f.top.map((t) => t.value)), 1e-9);
+  const stage = h("div", { class: "race-stage", style: `height:${n * rowHeight}px`, role: "list" });
+  const dateEl = h("div", { class: "race-date", "aria-live": "polite" });
+  const slider = h("input", { type: "range", min: 0, max: frames.length - 1, step: 1, value: frames.length - 1,
+                              "aria-label": "Day" });
+  const playBtn = h("button", { class: "btn race-play", type: "button" });
+  const rows = new Map();
+  let i = frames.length - 1, timer = null;
+
+  function rowFor(t) {
+    if (!rows.has(t.item_id)) {
+      const fill = h("div", { class: "race-fill" });
+      const val = h("span", { class: "race-val" });
+      const hat = santaHat("hat race-hat");
+      const el = h("div", { class: "race-row", role: "listitem" },
+        h("div", { class: "race-name" }, hat, h("span", { text: t.item }), h("small", { text: t.team })),
+        h("div", { class: "race-track" }, fill, val));
+      rows.set(t.item_id, { el, fill, val, hat });
+      stage.append(el);
+    }
+    return rows.get(t.item_id);
+  }
+  function show(k) {
+    i = k;
+    const f = frames[k];
+    dateEl.textContent = fmtDay(f.date);
+    slider.value = k;
+    const live = new Set();
+    f.top.forEach((t, rank) => {
+      const r = rowFor(t);
+      live.add(t.item_id);
+      r.el.style.transform = `translateY(${rank * rowHeight}px)`;
+      r.el.classList.remove("out");
+      r.el.classList.toggle("first", rank === 0);
+      r.fill.style.width = `${(t.value / max) * 100}%`;
+      r.val.style.left = `calc(${(t.value / max) * 100}% + 6px)`;
+      r.val.textContent = fmtStat(t.value, digits);
+      r.el.setAttribute("aria-label", `${rank + 1}. ${t.item}, ${fmtStat(t.value, digits)} ${name}`);
+    });
+    for (const [id, r] of rows) if (!live.has(id)) r.el.classList.add("out");
+  }
+  function paintBtn() {
+    playBtn.replaceChildren(icon(timer ? "pause" : "play"), timer ? "Pause" : "Replay the season");
+  }
+  function stop() { clearInterval(timer); timer = null; paintBtn(); }
+  playBtn.addEventListener("click", () => {
+    if (timer) { stop(); return; }
+    if (i >= frames.length - 1) show(0);
+    timer = setInterval(() => { if (i >= frames.length - 1) stop(); else show(i + 1); }, interval);
+    paintBtn();
+  });
+  slider.addEventListener("input", () => { stop(); show(Number(slider.value)); });
+  paintBtn();
+  show(i);
+  container.replaceChildren(h("div", { class: "race" },
+    h("div", { class: "race-controls" }, playBtn, slider, dateEl), stage));
+}
+
+// ------------------------------------------------------------------ percentile bars
+// items: [{ label, pct (0–100), value (text), tag (right-hand text; default: the
+// percentile, "90th"), says (how the tag reads aloud) }]: one hue, the track is the whole league.
+export function percentileBars(items) {
+  return h("div", { class: "pbars", role: "list" }, items.map((d) => {
+    const tag = d.tag ?? (d.pct == null ? "–" : ordinal(d.pct));
+    const says = d.says ?? (d.pct == null ? "no percentile" : `${ordinal(d.pct)} percentile`);
+    return h("div", { class: "pbar", role: "listitem", "aria-label": `${d.label}: ${d.value}, ${says}` },
+      h("span", { class: "pl", text: d.label }),
+      h("span", { class: "pv", text: d.value }),
+      h("span", { class: "pt" }, d.pct == null ? null : h("span", { class: "pf", style: `width:${Math.max(2, d.pct)}%` })),
+      h("span", { class: "pp", text: tag }));
+  }));
+}
+export function ordinal(n) {
+  const v = n % 100, suf = v >= 11 && v <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th";
+  return `${n}${suf}`;
+}
+
+// ------------------------------------------------------------------ head-to-head bars
+// rows: [{ label, a, b, aText, bText, better: "a" | "b" | null }]; each side scaled to the larger of the two.
+export function versus(rows, { colorA = "var(--s1)", colorB = "var(--s2)" } = {}) {
+  return h("div", { class: "versus", role: "list" }, rows.map((r) => {
+    const top = Math.max(Math.abs(r.a ?? 0), Math.abs(r.b ?? 0)) || 1;
+    const bar = (v, color, side) => h("span", { class: `vt ${side}` },
+      v == null ? null : h("span", { class: "vf", style: `width:${Math.max(2, (Math.abs(v) / top) * 100)}%;background:${color}` }));
+    return h("div", { class: "vrow", role: "listitem", "aria-label": `${r.label}: ${r.aText} vs ${r.bText}` },
+      h("span", { class: `vv a${r.better === "a" ? " win" : ""}`, text: r.aText }),
+      bar(r.a, colorA, "a"),
+      h("span", { class: "vl", text: r.label }),
+      bar(r.b, colorB, "b"),
+      h("span", { class: `vv b${r.better === "b" ? " win" : ""}`, text: r.bText }));
+  }));
 }
