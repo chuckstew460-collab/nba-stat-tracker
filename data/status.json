@@ -1,5 +1,5 @@
 {
-  "run_time": "2026-12-01T00:11:37Z",
+  "run_time": "2026-12-01T15:25:36Z",
   "run_date": "2026-12-01",
   "first_run_date": "2026-11-18",
   "days_with_success": 13,
@@ -16,6 +16,13 @@
     },
     {
       "name": "espn_teams",
+      "ok": true,
+      "count": 30,
+      "format": "json",
+      "error": ""
+    },
+    {
+      "name": "espn_standings",
       "ok": true,
       "count": 30,
       "format": "json",
