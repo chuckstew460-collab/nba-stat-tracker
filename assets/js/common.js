@@ -285,6 +285,7 @@ const dayFmtW = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "sho
 export const fmtDay = (d) => (d ? dayFmt.format(asDate(d)) : "");
 export const fmtWeekday = (d) => (d ? dayFmtW.format(asDate(d)) : "");
 export const daysBetween = (a, b) => Math.round((asDate(b) - asDate(a)) / DAY_MS);
+export const addDays = (d, n) => new Date(asDate(d).getTime() + n * DAY_MS).toISOString().slice(0, 10);
 
 export function fmtRunTime(iso) {
   const t = new Date(iso);

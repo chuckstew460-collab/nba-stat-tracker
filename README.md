@@ -7,9 +7,10 @@
 
 Every day, on its own, this tool downloads the season stats of every NBA player
 and team, and the standings, from ESPN. It adds them to a history with one row
-per item per day, opens a GitHub Issue with last night's games and the biggest
-moves, and publishes a website. The site rebuilds last night's box scores from
-the change in season totals, shows the league leaders, who's hot and cold, the
+per item per day, opens a GitHub Issue with last night's games, top performers
+and the biggest moves, and publishes a website. The site rebuilds last night's
+box scores from the change in season totals, names the player of the night and
+the top performers (for any night, not just the latest), shows the league leaders, who's hot and cold, the
 standings, a page for every player and team, a head-to-head comparison, and
 trends across the history, in a holiday look from Nov 20 to Jan 6.
 
@@ -138,8 +139,10 @@ too much, and moves of 0. Moves are ranked by size (absolute value), largest
 first, with ties broken by `item_id`.
 
 **The daily issue** is titled with the run date. It starts with **last night**:
-the final scores (closest first), every milestone and the top 10 scoring box
-scores (see "Box scores" below). Then the **15 largest moves** with the old and
+the final scores (closest first), the **player of the night**, the night's
+**best** in points, rebounds, assists, threes, steals and blocks, every
+milestone, and the **top 10 performers'** box scores by efficiency (see "Box
+scores" and "Top performers" below). Then the **15 largest moves** with the old and
 new points per game and the games played on each date. It also lists every item
 that appeared or disappeared, each source's status, and the current leader in
 each category. It is opened every day, even with no changes, and the previous
@@ -183,6 +186,15 @@ only covers games since tracking began (2026-11-18).
 **Milestones** on a line: 50-point game, 40-point game, triple-double (10+ in
 three of points, rebounds, assists, steals, blocks), 20+ rebounds, 15+ assists,
 8+ threes, 5+ blocks, 5+ steals.
+
+**Top performers.** Each player line carries its efficiency rating, **EFF**
+(the NBA's formula): points + rebounds + assists + steals + blocks − missed
+field goals − missed free throws − turnovers. A night's top performers are its
+lines by EFF (high first), then points, then `item_id`; the first is the
+**player of the night**. The night's **bests** are, for points, rebounds,
+assists, threes, steals and blocks, every line with the night's highest value
+(ties are all listed). Players who played twice since the previous run have no
+line, so they can't be top performers that night.
 
 **Final scores.** A team's line is the points it scored and allowed in the game.
 Two teams whose lines mirror each other (A scored what B allowed, and B what A
@@ -286,8 +298,11 @@ Barlow) and one set of colors, with light and dark themes. Each page loads
 `data/history.csv` (Today also `data/status.json`) and does every calculation
 in the browser. Every player and team name links to its profile page.
 
-- **Today** (`index.html`): **last night** (final scores, the top 6 scoring
-  games as cards, every milestone, and every box score in a table), the eight
+- **Today** (`index.html`): **last night** (final scores, the **player of the
+  night**, the next 6 **top performers** as cards, the night's **best** in six
+  categories, every milestone, and every box score in a table, best EFF first).
+  A picker steps back through every earlier night (`index.html?night=YYYY-MM-DD`
+  links to one). Then the eight
   **leader boards** with each leader's headshot and change since the previous
   run, **who's hot and cold** (last 5 games vs before), the **standings** by
   conference with the playoff and play-in lines, the **biggest moves** (any stat,
@@ -333,7 +348,7 @@ missing one falls back to initials or the team abbreviation.
 **Holiday decorations.** From Nov 20 to Jan 6 the site wears a Christmas look:
 falling snow behind the cards, string lights under the nav bar, a decorated tree
 (with basketball ornaments) and a countdown to the NBA's Christmas Day games on
-Today, a treeline above the footer, and Santa hats on last night's top 3 scorers,
+Today, a treeline above the footer, and Santa hats on the night's top 3 performers,
 each category leader and the hottest player. The snowflake button in the nav
 turns it on or off, and the choice is saved in the browser. Chart colors and the
 good/bad arrows stay the same either way, and the snow and twinkling stop for
@@ -355,7 +370,7 @@ cache, newest 400.
 | `tracker/convert.py` | one converter per source: raw bytes → rows with the common columns; the column list; which source merges into which |
 | `tracker/build.py` | step 2: builds `data/history.csv` from the raw files (standings merged into team rows); reads it back |
 | `tracker/moves.py` | previous run per source, appeared/gone items, the move rule, leader qualification |
-| `tracker/games.py` | single games from the change in season totals, milestones, final scores paired by mirrored lines |
+| `tracker/games.py` | single games from the change in season totals, milestones, EFF, top performers and the night's bests, final scores paired by mirrored lines |
 | `tracker/status.py` | step 3: writes `data/status.json` |
 | `tracker/issue.py` | step 4: renders the daily issue; opens/updates it and closes the previous one |
 | `tracker/run.py` | runs steps 1–4 in one command |
@@ -364,7 +379,7 @@ cache, newest 400.
 | `tests/fixtures/make_fixtures.py` | how those fixtures were cut from a real day of raw files |
 | `tests/test_convert.py` | each source converts to the common columns, values and empty cells, own and opponent splits |
 | `tests/test_moves.py` | the move rule, previous run per source, appeared/gone, leader minimums |
-| `tests/test_games.py` | single games, debuts, milestones, paired final scores, last night from a history |
+| `tests/test_games.py` | single games, debuts, milestones, EFF, top performers and bests, paired final scores, last night from a history |
 | `tests/test_history.py` | history logic: one row per item per day, sorting, failed sources, the standings merge, rebuilds, a second run on the same day |
 | `tests/test_fetch.py` | a failing source never stops the run, raw files are byte-exact, retries, the scheduled-run rules |
 | `tests/test_status_issue.py` | status keys and counts, the issue body, opening/updating/closing issues |

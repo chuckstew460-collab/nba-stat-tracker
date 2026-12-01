@@ -63,7 +63,9 @@ const out = {
   derived: today.map((r) => [r.item_id, ...DERIVED.map((k) => r[k])]),
   lastNight: night && {
     players: night.players.map((g) => [g.item_id, g.minutes, g.points, g.rebounds, g.assists, g.steals, g.blocks,
-                                       g.turnovers, g.fgm, g.fga, g.fg3m, g.fg3a, g.ftm, g.fta, g.tags, g.debut]),
+                                       g.turnovers, g.fgm, g.fga, g.fg3m, g.fg3a, g.ftm, g.fta, g.eff, g.tags, g.debut]),
+    top: night.top.map((g) => g.item_id),
+    bests: night.bests.map((b) => [b.stat, b.value, b.lines.map((g) => g.item_id)]),
     teams: night.teams.map((t) => [t.item_id, t.points, t.opp, t.win]),
     games: night.games.map((g) => [g.winner.item_id, g.loser.item_id]),
     multi: night.multi,

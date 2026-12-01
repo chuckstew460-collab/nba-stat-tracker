@@ -13,6 +13,13 @@ Two teams whose lines mirror each other (A scored what B allowed and B scored
 what A allowed) played each other; a pairing is kept only when it is the
 only one possible.
 
+Top performers. Each player line carries its efficiency rating (EFF, the
+NBA's formula): points + rebounds + assists + steals + blocks − missed field
+goals − missed free throws − turnovers. A night's top performers are its
+lines by EFF (high first), then points, then item_id; the first is the player
+of the night. The night's bests are, for each of TOP_STATS, every line with
+the night's highest value (when it is above 0).
+
 The site does the same in assets/js/stats.js (gameLine, lastNight, gameLog).
 """
 from __future__ import annotations
@@ -45,6 +52,34 @@ MILESTONES = [
     ("5+ steals", lambda g: g["steals"] >= 5),
 ]
 
+# (line stat, label) for the night's bests, in the order they are listed
+TOP_STATS = [("points", "Points"), ("rebounds", "Rebounds"), ("assists", "Assists"),
+             ("fg3m", "Threes"), ("steals", "Steals"), ("blocks", "Blocks")]
+TOP_LIMIT = 10      # top performers kept per night
+
+
+def efficiency(g: dict) -> int:
+    """The NBA's efficiency rating (EFF) of one player line."""
+    return (g["points"] + g["rebounds"] + g["assists"] + g["steals"] + g["blocks"]
+            - (g["fga"] - g["fgm"]) - (g["fta"] - g["ftm"]) - g["turnovers"])
+
+
+def top_performers(players: list[dict], limit: int = TOP_LIMIT) -> list[dict]:
+    """The night's best lines by EFF, then points, then item_id."""
+    return sorted(players, key=lambda g: (-g["eff"], -g["points"], g["item_id"]))[:limit]
+
+
+def night_bests(players: list[dict]) -> list[dict]:
+    """For each of TOP_STATS with a value above 0: {stat, label, value, lines},
+    lines being every line with that value, by EFF then item_id."""
+    out = []
+    for stat, label in TOP_STATS:
+        best = max((g[stat] for g in players), default=0)
+        if best > 0:
+            lines = sorted((g for g in players if g[stat] == best), key=lambda g: (-g["eff"], g["item_id"]))
+            out.append({"stat": stat, "label": label, "value": best, "lines": lines})
+    return out
+
 
 def game_line(old: dict | None, new: dict) -> dict | None:
     """The one game between two rows of the same item, or None. old=None
@@ -64,6 +99,7 @@ def game_line(old: dict | None, new: dict) -> dict | None:
            "position": new["position"], "date": new["date"], "prev": old["date"] if old else None,
            "debut": old is None, **line}
     if new["kind"] == "player":
+        out["eff"] = efficiency(line)
         out["tags"] = [tag for tag, test in MILESTONES if test(line)] + (["Season debut"] if old is None else [])
     else:
         out["win"] = line["points"] > line["opp"]
@@ -97,7 +133,9 @@ def last_night(rows: list[dict], day: str) -> dict:
     """Every single game between each source's previous run and `day`.
     players: lines sorted by points (high first), then item_id.
     teams: team lines by item_id. games: paired matchups. multi: players whose
-    games went up by 2 or more (no line can be made)."""
+    games went up by 2 or more (no line can be made). top: the top performers
+    (top[0] is the player of the night). bests: the night's best in each of
+    TOP_STATS."""
     cmp = compare(rows, day)
     players, teams, multi = [], [], 0
     for old, new in cmp["pairs"]:
@@ -115,4 +153,5 @@ def last_night(rows: list[dict], day: str) -> dict:
     players.sort(key=lambda g: (-g["points"], g["item_id"]))
     teams.sort(key=lambda g: g["item_id"])
     return {"day": day, "previous": cmp["previous"], "players": players, "teams": teams,
-            "games": pair_games(teams), "multi": multi}
+            "games": pair_games(teams), "multi": multi,
+            "top": top_performers(players), "bests": night_bests(players)}

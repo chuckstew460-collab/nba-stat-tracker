@@ -74,8 +74,14 @@ def test_issue_lists_last_nights_games(put, log, data_dir):
     assert "## Last night (2 players)" in body
     assert "Final scores, closest first: **BOS 112**, NY 105" in body
     assert "- Player 1 (LAL): 40-point game, Triple-double (42 pts, 12 reb, 10 ast)" in body
-    assert "| 1 | Player 1 (LAL) | 0 | **42** | 12 | 10 |" in body
-    assert "| 2 | Player 2 (LAL) | 0 | **9** |" in body
+    assert ("🏆 **Player of the night: Player 1 (LAL)** · 42 pts, 12 reb, 10 ast · 0-0 FG · EFF 64 · "
+            "40-point game, Triple-double") in body
+    assert ("**Best of the night:** Points 42: Player 1 (LAL) · Rebounds 12: Player 1 (LAL) · "
+            "Assists 10: Player 1 (LAL)\n") in body
+    assert "**Top 2 performers** by efficiency" in body
+    assert "| 1 | Player 1 (LAL) | **64** | 0 | 42 | 12 | 10 |" in body
+    assert "| 2 | Player 2 (LAL) | **9** | 0 | 9 |" in body
+    assert body.index("Player of the night") < body.index("**Milestones**") < body.index("**Top 2 performers**")
     assert body.index("## Last night") < body.index("## Biggest moves")
 
 

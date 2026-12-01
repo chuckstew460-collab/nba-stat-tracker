@@ -4,8 +4,9 @@
     python -m tracker.issue --dry-run   # print the issue instead
 
 The issue is titled with the run date (YYYY-MM-DD). It lists last night's
-games (games.py): the final scores, the milestones and the top 10 scorers'
-box scores. Then the 15 biggest moves under the move rule (moves.py) with the
+games (games.py): the final scores, the player of the night, the night's best
+in each category, the milestones and the top 10 performers' box scores (by
+efficiency). Then the 15 biggest moves under the move rule (moves.py) with the
 old and new points per game, every item that appeared or disappeared, the
 status of each source, and the current leader in each category. It is opened every day, even with no
 changes. A second run on the same date edits that date's issue instead of
@@ -30,7 +31,7 @@ LABEL = "daily-report"
 API = "https://api.github.com"
 BODY_LIMIT = 60000  # GitHub rejects issue bodies over 65,536 characters
 LIST_CAP = 60       # appeared / gone items listed by name before "...and N more"
-TOP_GAMES = 10      # box scores listed under "Last night"
+TOP_GAMES = 10      # top performers' box scores listed under "Last night"
 
 
 def _md(text: str) -> str:
@@ -60,6 +61,16 @@ def _items(heading: str, items: list[dict]) -> list[str]:
     return out + [""]
 
 
+def _line(p: dict) -> str:
+    extra = [f"{p[k]} {lbl}" for k, lbl in (("steals", "stl"), ("blocks", "blk")) if p[k] >= 3]
+    return ", ".join([f"{p['points']} pts", f"{p['rebounds']} reb", f"{p['assists']} ast", *extra])
+
+
+def _names(lines: list[dict], cap: int = 3) -> str:
+    names = ", ".join(_who(p) for p in lines[:cap])
+    return names + (f" and {len(lines) - cap} more" if len(lines) > cap else "")
+
+
 def _last_night(night: dict, prev: list[str]) -> list[str]:
     players = night["players"]
     if not prev:
@@ -71,19 +82,27 @@ def _last_night(night: dict, prev: list[str]) -> list[str]:
         scores = [f"**{_md(g['winner']['team'])} {g['winner']['points']}**, {_md(g['loser']['team'])} {g['loser']['points']}"
                   for g in sorted(night["games"], key=lambda g: g["winner"]["points"] - g["loser"]["points"])]
         out += ["Final scores, closest first: " + " · ".join(scores), ""]
+    best = night["top"][0]
+    tags = f" · {', '.join(best['tags'])}" if best["tags"] else ""
+    out += [f"🏆 **Player of the night: {_who(best)}** · {_line(best)} · {best['fgm']}-{best['fga']} FG · "
+            f"EFF {best['eff']}{tags}", ""]
+    if night["bests"]:
+        out += ["**Best of the night:** " + " · ".join(
+            f"{b['label']} {b['value']}: {_names(b['lines'])}" for b in night["bests"]), ""]
     marked = [p for p in players if p["tags"]]
     if marked:
         out += ["**Milestones**", ""]
-        out += [f"- {_who(p)}: {', '.join(p['tags'])} ({p['points']} pts, {p['rebounds']} reb, "
-                f"{p['assists']} ast)" for p in marked]
+        out += [f"- {_who(p)}: {', '.join(p['tags'])} ({_line(p)})" for p in marked]
         out.append("")
-    out += [f"Top {min(TOP_GAMES, len(players))} scoring games. Each line is the player's season totals now "
-            f"minus at the previous run ({', '.join(prev)}), when he played exactly one game in between.", "",
-            "| # | Player | MIN | PTS | REB | AST | STL | BLK | TOV | FG | 3P | FT |",
-            "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
-    for i, p in enumerate(players[:TOP_GAMES], 1):
-        out.append(f"| {i} | {_who(p)} | {p['minutes']} | **{p['points']}** | {p['rebounds']} | {p['assists']} | "
-                   f"{p['steals']} | {p['blocks']} | {p['turnovers']} | {p['fgm']}-{p['fga']} | "
+    top = night["top"][:TOP_GAMES]
+    out += [f"**Top {len(top)} performers** by efficiency (EFF = points + rebounds + assists + steals + "
+            f"blocks − missed shots − turnovers). Each line is the player's season totals now minus at the "
+            f"previous run ({', '.join(prev)}), when he played exactly one game in between.", "",
+            "| # | Player | EFF | MIN | PTS | REB | AST | STL | BLK | TOV | FG | 3P | FT |",
+            "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for i, p in enumerate(top, 1):
+        out.append(f"| {i} | {_who(p)} | **{p['eff']}** | {p['minutes']} | {p['points']} | {p['rebounds']} | "
+                   f"{p['assists']} | {p['steals']} | {p['blocks']} | {p['turnovers']} | {p['fgm']}-{p['fga']} | "
                    f"{p['fg3m']}-{p['fg3a']} | {p['ftm']}-{p['fta']} |")
     if night["multi"]:
         out += ["", f"_{night['multi']} players played more than one game since the previous run; "
