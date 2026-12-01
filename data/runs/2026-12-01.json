@@ -1,5 +1,5 @@
 {
-  "run_time": "2026-12-01T15:28:30Z",
+  "run_time": "2026-12-01T17:16:44Z",
   "date": "2026-12-01",
   "sources": [
     {
@@ -10,7 +10,7 @@
       "count": 484,
       "bytes": 6302145,
       "error": "",
-      "seconds": 0.5
+      "seconds": 0.2
     },
     {
       "name": "espn_teams",
@@ -20,7 +20,7 @@
       "count": 30,
       "bytes": 271468,
       "error": "",
-      "seconds": 0.1
+      "seconds": 0.0
     },
     {
       "name": "espn_standings",
