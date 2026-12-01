@@ -3,10 +3,11 @@
     python -m tracker.issue             # needs GITHUB_TOKEN and GITHUB_REPOSITORY
     python -m tracker.issue --dry-run   # print the issue instead
 
-The issue is titled with the run date (YYYY-MM-DD). It lists the 15 biggest
-moves under the move rule (moves.py) with the old and new points per game,
-every item that appeared or disappeared, the status of each source, and the
-current leader in each category. It is opened every day, even with no
+The issue is titled with the run date (YYYY-MM-DD). It lists last night's
+games (games.py): the final scores, the milestones and the top 10 scorers'
+box scores. Then the 15 biggest moves under the move rule (moves.py) with the
+old and new points per game, every item that appeared or disappeared, the
+status of each source, and the current leader in each category. It is opened every day, even with no
 changes. A second run on the same date edits that date's issue instead of
 opening another. Every other open daily issue is closed.
 """
@@ -22,12 +23,14 @@ import requests
 
 from . import config
 from .build import read_history
+from .games import last_night
 from .moves import LEADER_STATS, MOVE_LIMIT, MOVE_MIN_GAMES, compare, leaders, moves
 
 LABEL = "daily-report"
 API = "https://api.github.com"
 BODY_LIMIT = 60000  # GitHub rejects issue bodies over 65,536 characters
 LIST_CAP = 60       # appeared / gone items listed by name before "...and N more"
+TOP_GAMES = 10      # box scores listed under "Last night"
 
 
 def _md(text: str) -> str:
@@ -57,6 +60,37 @@ def _items(heading: str, items: list[dict]) -> list[str]:
     return out + [""]
 
 
+def _last_night(night: dict, prev: list[str]) -> list[str]:
+    players = night["players"]
+    if not prev:
+        return ["## Last night", "", "_First run: games show up from the second run on._", ""]
+    out = [f"## Last night ({len(players)} {'player' if len(players) == 1 else 'players'})", ""]
+    if not players:
+        return out + [f"_Nobody played a game since the previous run ({', '.join(prev)})._", ""]
+    if night["games"]:
+        scores = [f"**{_md(g['winner']['team'])} {g['winner']['points']}**, {_md(g['loser']['team'])} {g['loser']['points']}"
+                  for g in sorted(night["games"], key=lambda g: g["winner"]["points"] - g["loser"]["points"])]
+        out += ["Final scores, closest first: " + " · ".join(scores), ""]
+    marked = [p for p in players if p["tags"]]
+    if marked:
+        out += ["**Milestones**", ""]
+        out += [f"- {_who(p)}: {', '.join(p['tags'])} ({p['points']} pts, {p['rebounds']} reb, "
+                f"{p['assists']} ast)" for p in marked]
+        out.append("")
+    out += [f"Top {min(TOP_GAMES, len(players))} scoring games. Each line is the player's season totals now "
+            f"minus at the previous run ({', '.join(prev)}), when he played exactly one game in between.", "",
+            "| # | Player | MIN | PTS | REB | AST | STL | BLK | TOV | FG | 3P | FT |",
+            "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for i, p in enumerate(players[:TOP_GAMES], 1):
+        out.append(f"| {i} | {_who(p)} | {p['minutes']} | **{p['points']}** | {p['rebounds']} | {p['assists']} | "
+                   f"{p['steals']} | {p['blocks']} | {p['turnovers']} | {p['fgm']}-{p['fga']} | "
+                   f"{p['fg3m']}-{p['fg3a']} | {p['ftm']}-{p['fta']} |")
+    if night["multi"]:
+        out += ["", f"_{night['multi']} players played more than one game since the previous run; "
+                "their games can't be told apart, so they are not listed._"]
+    return out + [""]
+
+
 def render(status: dict, rows: list[dict], site_url: str) -> str:
     day = status["run_date"]
     cmp = compare(rows, day)
@@ -78,6 +112,8 @@ def render(status: dict, rows: list[dict], site_url: str) -> str:
         state = "ok" if s["ok"] else f"**failed**: {_md(s['error'])}"
         out.append(f"| {s['name']} | {s.get('format', '')} | {state} | {s['count']} |")
     out.append("")
+
+    out += _last_night(last_night(rows, day), prev)
 
     out += [f"## Biggest moves in points per game ({len(top)})", ""]
     if not prev:

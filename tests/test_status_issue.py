@@ -58,6 +58,27 @@ def test_issue_lists_moves_with_old_and_new_values(put, log, data_dir):
     assert "## League leaders" in body and "| Points per game | Player 1 (LAL) | 22.0 |" in body
 
 
+def test_issue_lists_last_nights_games(put, log, data_dir):
+    put(D1, players=[P(1, 20.0, 10, points_total=200, rebounds_total=50, assists_total=40),
+                     P(2, 9.0, 10, points_total=90)],
+        teams=[{"abbr": "BOS", "games": 10, "points_total": 1100, "opp_points_total": 1050},
+               {"abbr": "NY", "games": 10, "points_total": 1080, "opp_points_total": 1090}])
+    put(D2, players=[P(1, 22.0, 11, points_total=242, rebounds_total=62, assists_total=50),
+                     P(2, 9.0, 11, points_total=99)],
+        teams=[{"abbr": "BOS", "games": 11, "points_total": 1212, "opp_points_total": 1155},
+               {"abbr": "NY", "games": 11, "points_total": 1185, "opp_points_total": 1202}])
+    log(D2, [("espn_players", True, 2), ("espn_teams", True, 2)])
+    rows = build_history(data_dir / "raw")
+    write_history(rows, data_dir / "history.csv")
+    body = render(build_status(data_dir), rows, SITE)
+    assert "## Last night (2 players)" in body
+    assert "Final scores, closest first: **BOS 112**, NY 105" in body
+    assert "- Player 1 (LAL): 40-point game, Triple-double (42 pts, 12 reb, 10 ast)" in body
+    assert "| 1 | Player 1 (LAL) | 0 | **42** | 12 | 10 |" in body
+    assert "| 2 | Player 2 (LAL) | 0 | **9** |" in body
+    assert body.index("## Last night") < body.index("## Biggest moves")
+
+
 def test_issue_on_the_first_run_says_so(put, log, data_dir):
     put(D1, players=[P(1)])
     log(D1, [("espn_players", True, 1)])

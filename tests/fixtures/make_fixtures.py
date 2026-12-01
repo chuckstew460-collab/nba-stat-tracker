@@ -4,7 +4,9 @@
 
 Keeps the answers' structure (header categories, pagination, the per-item
 category lists) and a handful of items, and drops bulky keys the converters
-never read (links, logos, headshots, glossary).
+never read (links, logos, headshots, glossary). The standings fixture is made
+when the day has an espn_standings file (espn_standings.json was cut from the
+2026-11-30 answer).
 """
 import gzip
 import json
@@ -15,6 +17,16 @@ HERE = Path(__file__).parent
 DROP = {"links", "logos", "headshot", "teamLogos", "glossary", "uid", "guid"}
 PLAYERS = {"3945274", "4278073"}  # Luka Doncic, Shai Gilgeous-Alexander
 TEAMS = {"LAL", "OKC", "UTAH"}
+STANDING_TEAMS = {"LAL", "OKC", "UTAH", "BOS", "NY"}
+
+
+def standings(data: dict) -> dict:
+    """Both conferences, a few teams each, without logos, links or the season list."""
+    data = {k: v for k, v in data.items() if k not in ("seasons", "links")}
+    for conf in data["children"]:
+        conf["standings"]["entries"] = [e for e in conf["standings"]["entries"]
+                                        if e["team"]["abbreviation"] in STANDING_TEAMS]
+    return slim(data)
 
 
 def slim(x):
@@ -38,6 +50,10 @@ def main(day_dir: str) -> None:
     t = json.loads(gzip.decompress((day / "espn_teams.json.gz").read_bytes()))
     t["teams"] = [x for x in t["teams"] if x["team"]["abbreviation"] in TEAMS]
     (HERE / "espn_teams.json").write_text(json.dumps(slim(t), indent=1) + "\n", encoding="utf-8")
+
+    if (day / "espn_standings.json.gz").exists():
+        s = json.loads(gzip.decompress((day / "espn_standings.json.gz").read_bytes()))
+        (HERE / "espn_standings.json").write_text(json.dumps(standings(s), indent=1) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
 """Pipeline step 1: call every source and save what it returns.
 
-    python -m tracker.fetch                       # today's UTC date
+    python -m tracker.fetch                       # today's UTC date, every source
     python -m tracker.fetch --only espn_teams     # re-fetch one source
+    python -m tracker.fetch --scheduled           # what a scheduled run does (below)
 
 Each source is one GET request. The answer is saved byte for byte, gzip-
 compressed, to data/raw/<date>/<source>.<format>.gz (e.g. espn_players.json.gz).
@@ -14,12 +15,27 @@ file. One source failing never stops the others.
 
 A second run on the same date replaces that date's raw files and run log, so
 each date counts once.
+
+Scheduled runs (--scheduled). GitHub starts scheduled workflows late, often
+by hours, so the workflow has several schedule slots and the first complete
+run of the UTC day wins:
+  - before SETTLED_HOUR_UTC (08:00 UTC) nothing is fetched: the previous
+    night's late games can still be on;
+  - a day whose run log already has every source ok is left alone, so a later
+    run (possibly after the next night's games tip off) never replaces it;
+  - but a day whose run started before SETTLED_HOUR_UTC (a manual run, or one
+    GitHub started very late) was taken mid-night: the first scheduled run
+    after it replaces the whole day;
+  - otherwise only the sources the day still lacks are fetched; the rest of
+    the day is kept.
+A manual run (no flag) always fetches every source.
 """
 from __future__ import annotations
 
 import argparse
 import gzip
 import json
+import os
 import shutil
 import sys
 import time
@@ -132,16 +148,64 @@ def run(data_dir: Path = config.DATA_DIR, sources: list[dict] | None = None,
     return log
 
 
+def scheduled_plan(data_dir: Path, now: datetime,
+                   sources: list[dict] | None = None) -> tuple[list[dict], str]:
+    """What a scheduled run at `now` fetches: (sources, reason). An empty list
+    means the run fetches nothing."""
+    sources = config.SOURCES if sources is None else sources
+    if now.hour < config.SETTLED_HOUR_UTC:
+        return [], (f"{now:%H:%M} UTC is before {config.SETTLED_HOUR_UTC:02d}:00 UTC; "
+                    "last night's games may still be on")
+    log_path = data_dir / "runs" / f"{now.date().isoformat()}.json"
+    ok: set[str] = set()
+    if log_path.exists():
+        log = json.loads(log_path.read_text(encoding="utf-8"))
+        hour = str(log.get("run_time", ""))[11:13]
+        if hour.isdigit() and int(hour) < config.SETTLED_HOUR_UTC:
+            return list(sources), (f"today's run at {log['run_time'][11:16]} UTC came before "
+                                   f"{config.SETTLED_HOUR_UTC:02d}:00 UTC, mid-night; it is replaced")
+        ok = {r["name"] for r in log["sources"] if r["ok"]}
+    missing = [s for s in sources if s["name"] not in ok]
+    if not missing:
+        return [], "today already has every source"
+    if len(missing) == len(sources):
+        return missing, "today has no complete source yet"
+    return missing, "today still lacks " + ", ".join(s["name"] for s in missing)
+
+
+def _output(**values) -> None:
+    """Pass values to later workflow steps (GitHub Actions step outputs)."""
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            for k, v in values.items():
+                f.write(f"{k}={v}\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", type=Path, default=config.DATA_DIR)
     ap.add_argument("--only", help="comma-separated source names; replaces only their files for the day")
+    ap.add_argument("--scheduled", action="store_true",
+                    help="fetch only what today still lacks, and nothing before the night's games end")
     args = ap.parse_args(argv)
     sources = config.SOURCES
     if args.only:
         wanted = set(args.only.split(","))
         sources = [s for s in sources if s["name"] in wanted]
-    log = run(args.data_dir, sources, whole_day=not args.only)
+    whole_day = not args.only
+    now = datetime.now(timezone.utc)
+    if args.scheduled:
+        planned, reason = scheduled_plan(args.data_dir, now, sources)
+        if not planned:
+            print(f"Nothing to fetch: {reason}.")
+            _output(fetched="false")
+            return 0
+        print(f"Fetching {', '.join(s['name'] for s in planned)}: {reason}.")
+        whole_day = whole_day and len(planned) == len(sources)
+        sources = planned
+    log = run(args.data_dir, sources, now=now, whole_day=whole_day)
+    _output(fetched="true")
     ok = sum(r["ok"] for r in log["sources"])
     print(f"{log['run_time']}: {ok}/{len(log['sources'])} sources ok")
     for r in log["sources"]:

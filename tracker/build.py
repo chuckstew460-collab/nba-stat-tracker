@@ -9,6 +9,11 @@ file for a source has no rows from that source. If a source lists the same
 item twice on one day, the first listing is kept. Rows are sorted by date,
 then by item_id.
 
+A merge source (convert.MERGES, e.g. espn_standings) adds no rows: its values
+fill their columns in the same item's row from the source it merges into
+(espn_teams) on the same day. On a day that source has no row for the item,
+the merge source's values for it are dropped.
+
 Nothing else is read, so building again from the same raw files writes the
 same file byte for byte, and a change to a conversion rule reaches every day.
 """
@@ -21,7 +26,7 @@ import sys
 from pathlib import Path
 
 from . import config
-from .convert import COLUMNS, COUNTS, DECIMAL, convert
+from .convert import COLUMNS, COUNTS, DECIMAL, MERGES, convert
 from .fetch import read_raw
 
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -46,9 +51,24 @@ def raw_dates(raw_dir: Path) -> list[str]:
 def day_rows(day: str, files: list[tuple[str, Path]]) -> list[dict]:
     """One day's rows from that day's raw files (source, path)."""
     rows: dict[str, dict] = {}
+    merges: list[tuple[str, list[dict]]] = []
     for source, path in files:
-        for row in convert(source, read_raw(path), day):
+        converted = convert(source, read_raw(path), day)
+        if source in MERGES:
+            merges.append((source, converted))
+            continue
+        for row in converted:
             rows.setdefault(row["item_id"], row)
+    for source, converted in merges:
+        into, columns = MERGES[source]
+        done: set[str] = set()
+        for extra in converted:
+            target = rows.get(extra["item_id"])
+            if target is None or target["source"] != into or extra["item_id"] in done:
+                continue
+            done.add(extra["item_id"])
+            for c in columns:
+                target[c] = extra[c]
     return [rows[k] for k in sorted(rows)]
 
 

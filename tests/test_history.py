@@ -43,6 +43,22 @@ def test_a_repeated_item_keeps_its_first_listing(data_dir):
     assert len(h) == 1 and h[0]["points"] == 20.0
 
 
+def test_standings_fill_the_team_rows_and_add_no_rows(put, data_dir):
+    put(D1, players=[P(1)], teams=[{"abbr": "BOS"}, {"abbr": "ATL"}],
+        standings=[{"abbr": "BOS", "conf": "East", "wins": 12, "losses": 8, "seed": 5, "games_behind": 3.5, "streak": -2},
+                   {"abbr": "ZZZ", "conf": "West"}])      # a team the stats source doesn't list
+    put(D2, players=[P(1)], standings=[{"abbr": "BOS", "conf": "East", "wins": 13}])  # team stats failed on D2
+    h = build_history(data_dir / "raw")
+    assert [(r["date"], r["item_id"]) for r in h] == [
+        (D1, "player-1"), (D1, "team-ATL"), (D1, "team-BOS"), (D2, "player-1")]
+    bos = next(r for r in h if r["item_id"] == "team-BOS")
+    assert bos["source"] == "espn_teams" and bos["points"] == 110.0
+    assert (bos["conference"], bos["wins"], bos["losses"], bos["seed"], bos["games_behind"], bos["streak"]) == \
+        ("East", 12, 8, 5, 3.5, -2)
+    atl = next(r for r in h if r["item_id"] == "team-ATL")
+    assert atl["wins"] is None and atl["conference"] is None  # not in that day's standings
+
+
 def test_empty_values_are_written_as_empty_cells(put, data_dir, tmp_path):
     put(D1, teams=[{"abbr": "BOS"}])
     out = tmp_path / "history.csv"

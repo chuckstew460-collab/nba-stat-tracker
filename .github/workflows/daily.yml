@@ -2,13 +2,16 @@ name: Daily pipeline
 
 on:
   schedule:
-    # NBA games finish by about 07:00 UTC and ESPN's stats settle soon after.
-    - cron: "23 11 * * *"   # main run, 11:23 UTC
-    # Backup run the same UTC day, in case GitHub drops or delays the first.
-    # A second run replaces the day's raw files and updates the day's issue,
-    # so the day still counts once.
+    # NBA games finish by about 07:00 UTC. GitHub starts scheduled runs late,
+    # often by hours, so there are several slots: the first run of the UTC day
+    # that gets every source wins, and later slots fetch only what the day
+    # still lacks (or nothing). See "Scheduled runs" in tracker/fetch.py.
+    - cron: "17 8 * * *"
+    - cron: "17 10 * * *"
+    - cron: "23 12 * * *"
+    - cron: "41 14 * * *"
     - cron: "41 17 * * *"
-  workflow_dispatch:        # "Run workflow" button for a manual run
+  workflow_dispatch:        # "Run workflow" button: always fetches every source
 
 permissions:
   contents: write   # commit the data
@@ -33,22 +36,34 @@ jobs:
       - name: Install
         run: pip install -r requirements.txt
 
-      - name: 1. Fetch every source (a failing source is recorded, not fatal)
-        run: python -m tracker.fetch
+      - name: 1. Fetch (a failing source is recorded, not fatal)
+        id: fetch
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "schedule" ]; then
+            python -m tracker.fetch --scheduled
+          else
+            python -m tracker.fetch
+          fi
 
       - name: 2. Build history.csv from the raw files
+        if: steps.fetch.outputs.fetched == 'true'
         run: python -m tracker.build
 
       - name: 3. Write status.json
+        if: steps.fetch.outputs.fetched == 'true'
         run: python -m tracker.status
 
       - name: 4. Open the day's issue and close the previous one
+        if: steps.fetch.outputs.fetched == 'true'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m tracker.issue
 
       - name: 5. Commit raw files, history and status
+        if: steps.fetch.outputs.fetched == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

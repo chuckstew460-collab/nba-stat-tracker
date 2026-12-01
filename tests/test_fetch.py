@@ -7,12 +7,13 @@ import pytest
 import requests
 
 from tracker import config, fetch
-from conftest import players_raw, teams_raw
+from conftest import players_raw, standings_raw, teams_raw
 
 NOW = datetime(2026, 11, 18, 11, 30, tzinfo=timezone.utc)
 DAY = "2026-11-18"
 TEAMS = [{"abbr": a} for a in ("ATL", "BOS", "LAL", "NY", "OKC", "SA", "GS", "MIA", "DEN", "PHX")]
 PLAYERS = [{"id": i, "name": f"Player {i}"} for i in range(1, 13)]
+STANDINGS = [{"abbr": t["abbr"], "conf": "East" if i < 5 else "West"} for i, t in enumerate(TEAMS)]
 
 
 def getter(answers):
@@ -51,7 +52,7 @@ def test_every_source_failing_still_records_every_result(data_dir):
     log = fetch.run(data_dir, now=NOW, get=getter({
         "espn_players": requests.ConnectionError("no route"),
         "espn_teams": requests.Timeout("slow")}))
-    assert [r["ok"] for r in log["sources"]] == [False, False]
+    assert [r["ok"] for r in log["sources"]] == [False] * len(config.SOURCES)
     assert not (data_dir / "raw" / DAY).exists()
     assert (data_dir / "runs" / f"{DAY}.json").exists()
 
@@ -79,12 +80,68 @@ def test_raw_file_is_the_answer_byte_for_byte_gzipped(data_dir):
 
 
 def test_only_replaces_just_the_named_source(data_dir):
-    fetch.run(data_dir, now=NOW, get=getter({"espn_players": players_raw(PLAYERS), "espn_teams": teams_raw(TEAMS)}))
+    fetch.run(data_dir, now=NOW, get=getter({"espn_players": players_raw(PLAYERS), "espn_teams": teams_raw(TEAMS),
+                                             "espn_standings": standings_raw(STANDINGS)}))
     teams_src = [s for s in config.SOURCES if s["name"] == "espn_teams"]
     log = fetch.run(data_dir, teams_src, now=NOW, whole_day=False,
                     get=getter({"espn_teams": requests.HTTPError("500")}))
-    assert [(r["name"], r["ok"]) for r in log["sources"]] == [("espn_players", True), ("espn_teams", False)]
-    assert sorted(p.name for p in (data_dir / "raw" / DAY).iterdir()) == ["espn_players.json.gz"]
+    assert [(r["name"], r["ok"]) for r in log["sources"]] == [
+        ("espn_players", True), ("espn_teams", False), ("espn_standings", True)]
+    assert sorted(p.name for p in (data_dir / "raw" / DAY).iterdir()) == [
+        "espn_players.json.gz", "espn_standings.json.gz"]
+
+
+# ----------------------------------------------------------- scheduled runs
+def at(hour, minute=0, day=18):
+    return datetime(2026, 11, day, hour, minute, tzinfo=timezone.utc)
+
+
+def names(plan):
+    return [s["name"] for s in plan[0]]
+
+
+def test_a_scheduled_run_waits_until_the_night_is_over(data_dir):
+    planned, reason = fetch.scheduled_plan(data_dir, at(config.SETTLED_HOUR_UTC - 1, 59))
+    assert planned == [] and "may still be on" in reason
+    assert names(fetch.scheduled_plan(data_dir, at(config.SETTLED_HOUR_UTC))) == [s["name"] for s in config.SOURCES]
+
+
+def test_a_scheduled_run_leaves_a_complete_day_alone(data_dir):
+    fetch.run(data_dir, now=at(9), get=getter({"espn_players": players_raw(PLAYERS), "espn_teams": teams_raw(TEAMS),
+                                                "espn_standings": standings_raw(STANDINGS)}))
+    planned, reason = fetch.scheduled_plan(data_dir, at(23, 30))
+    assert planned == [] and "every source" in reason
+    # the next UTC day starts empty again
+    assert len(fetch.scheduled_plan(data_dir, at(9, day=19))[0]) == len(config.SOURCES)
+
+
+def test_a_scheduled_run_replaces_a_day_taken_mid_night(data_dir):
+    everything = getter({"espn_players": players_raw(PLAYERS), "espn_teams": teams_raw(TEAMS),
+                         "espn_standings": standings_raw(STANDINGS)})
+    fetch.run(data_dir, now=at(0, 11), get=everything)            # e.g. a late-started run at 00:11 UTC
+    plan = fetch.scheduled_plan(data_dir, at(9))
+    assert names(plan) == [s["name"] for s in config.SOURCES] and "replaced" in plan[1]
+    fetch.run(data_dir, plan[0], now=at(9), get=everything)       # the whole day, taken again
+    assert fetch.scheduled_plan(data_dir, at(14))[0] == []        # now it stays
+
+
+def test_a_scheduled_run_fetches_only_what_the_day_lacks(data_dir):
+    fetch.run(data_dir, now=at(9), get=getter({"espn_players": players_raw(PLAYERS), "espn_teams": requests.HTTPError("503"),
+                                                "espn_standings": standings_raw(STANDINGS)}))
+    plan = fetch.scheduled_plan(data_dir, at(14))
+    assert names(plan) == ["espn_teams"] and "lacks espn_teams" in plan[1]
+    # fetching just that source keeps the morning's other files
+    fetch.run(data_dir, plan[0], now=at(14), whole_day=False, get=getter({"espn_teams": teams_raw(TEAMS)}))
+    assert sorted(p.name for p in (data_dir / "raw" / DAY).iterdir()) == [
+        "espn_players.json.gz", "espn_standings.json.gz", "espn_teams.json.gz"]
+    assert fetch.scheduled_plan(data_dir, at(17))[0] == []
+
+
+def test_a_scheduled_run_tells_the_workflow_whether_it_fetched(data_dir, tmp_path, monkeypatch):
+    out = tmp_path / "github_output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    fetch._output(fetched="false")
+    assert out.read_text().splitlines() == ["fetched=false"]
 
 
 def test_download_retries_server_errors(monkeypatch):
