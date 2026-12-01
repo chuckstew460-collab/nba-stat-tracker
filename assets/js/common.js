@@ -3,7 +3,8 @@
 // shortlist, and the service worker.
 import { toRows, STAT } from "./stats.js";
 
-export const DATA = { history: "data/history.csv", status: "data/status.json" };
+export const DATA = { history: "data/history.csv", status: "data/status.json", nights: "data/nights.json",
+                      night: (day) => `data/nights/${day}.json` };
 export const REPO_URL = "https://github.com/chuckstew460-collab/nba-stat-tracker";
 
 const PAGES = [
@@ -11,6 +12,7 @@ const PAGES = [
   ["browse.html", "Browse"],
   ["compare.html", "Compare"],
   ["trends.html", "Trends"],
+  ["potn.html", "POTN"],
 ];
 
 // ------------------------------------------------------------------ DOM helper
@@ -104,6 +106,19 @@ export function santaHat(cls = "hat") {
     <path d="M14 30C18 18 25 11 33 9" fill="none" stroke="#ef6b62" stroke-width="2.2" stroke-linecap="round" opacity=".7"/>
     <rect x="3.5" y="34" width="52" height="13" rx="6.5" fill="#fbfaf6" stroke="#ddd8cc" stroke-width="1.2"/>
     <circle cx="56" cy="23" r="6.5" fill="#fbfaf6" stroke="#ddd8cc" stroke-width="1.2"/>
+  </svg>`);
+}
+
+// A green, crooked-tipped hat for the rebounds, steals and blocks leaders:
+// the Christmas stealers.
+export function grinchHat(cls = "hat") {
+  return svgFrom(`<svg class="${cls} grinch" viewBox="0 0 64 50" aria-hidden="true">
+    <path d="M8 38C9.5 22 17 9 30 6.5 40 4.5 47.5 7 51 12.5 53.5 17 52 23.5 47 26 46.5 30 47.5 34 50 38Z" fill="#4c9a2a"/>
+    <path d="M47 26C46.5 30 47.5 34 50 38H43C41 33.5 41.5 29 44 25.5Z" fill="#2f6b1a"/>
+    <path d="M14 30C17.5 19 23.5 12 31 9.5" fill="none" stroke="#86c25a" stroke-width="2.2" stroke-linecap="round" opacity=".8"/>
+    <path d="M51 12.5C55 13.5 58.5 17 59 22" fill="none" stroke="#4c9a2a" stroke-width="5" stroke-linecap="round"/>
+    <rect x="3.5" y="34" width="52" height="13" rx="6.5" fill="#fbfaf6" stroke="#cfd8c2" stroke-width="1.2"/>
+    <circle cx="58.5" cy="25.5" r="6" fill="#fbfaf6" stroke="#cfd8c2" stroke-width="1.2"/>
   </svg>`);
 }
 
@@ -246,6 +261,16 @@ export async function loadStatus() {
   return (await get(DATA.status)).json();
 }
 
+// Every night's box score summary (tracker/nights.py), oldest first.
+export async function loadNights() {
+  return (await (await get(DATA.nights)).json()).nights;
+}
+
+// Every player line of one night, best EFF first.
+export async function loadNight(day) {
+  return (await (await get(DATA.night(day))).json()).lines;
+}
+
 export async function loadHistory() {
   const text = await (await get(DATA.history)).text();
   const [header, ...lines] = parseCSV(text);
@@ -357,6 +382,7 @@ export const logoUrl = (abbr) => `${ESPN_IMG}/i/teamlogos/nba/500/${String(abbr)
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
 // A round headshot (players) or logo (teams); hat: a Santa hat on top when festive.
+// hat: false, true or "santa" (a Santa hat), or "grinch" (a green one).
 export function avatar(r, { size = 56, hat = false } = {}) {
   const isTeam = r.kind === "team";
   const ph = h("span", { class: `ph${isTeam ? " team" : ""}` });
@@ -364,7 +390,8 @@ export function avatar(r, { size = 56, hat = false } = {}) {
                          decoding: "async", crossorigin: "anonymous" });
   img.addEventListener("error", () => { ph.replaceChildren(h("span", { class: "initials", text: isTeam ? r.team : initials(r.item) })); });
   ph.append(img);
-  return h("span", { class: `avatar${hat ? " has-hat" : ""}`, style: `--size:${size}px` }, ph, hat ? santaHat() : null);
+  return h("span", { class: `avatar${hat ? " has-hat" : ""}`, style: `--size:${size}px` }, ph,
+    hat === "grinch" ? grinchHat() : hat ? santaHat() : null);
 }
 
 // A small team logo with the abbreviation as its fallback.

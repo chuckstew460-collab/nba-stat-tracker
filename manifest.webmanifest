@@ -16,6 +16,7 @@
   "shortcuts": [
     { "name": "Browse players and teams", "url": "./browse.html" },
     { "name": "Compare players and teams", "url": "./compare.html" },
-    { "name": "Trends", "url": "./trends.html" }
+    { "name": "Trends", "url": "./trends.html" },
+    { "name": "Player of the Night history", "url": "./potn.html" }
   ]
 }

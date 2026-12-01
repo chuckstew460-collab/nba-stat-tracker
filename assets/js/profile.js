@@ -1,15 +1,15 @@
 // Profile page (profile.html?id=player-3945274 or ?id=team-LAL): one player or
 // team. Players: season line, where he ranks at his position, recent form,
 // on-pace totals and every tracked game. Teams: record and ratings, league
-// ranks, tracked results and the roster.
+// ranks, every result this season (from ESPN's box scores, data/nights.json)
+// and the roster.
 import {
-  h, initChrome, loadHistory, errorBox, emptyState, fmt, fmtDay, fmtStat, fmtSigned, fmtValue, plural,
+  h, initChrome, loadHistory, loadNights, loadNight, errorBox, emptyState, fmt, fmtDay, fmtStat, fmtSigned, fmtValue, plural,
   starButton, avatar, teamLogo, nameLink, profileHref,
 } from "./common.js";
 import { columns, tableView, percentileBars, ordinal } from "./charts.js";
 import {
-  STAT, LEADER_STATS, datesOf, leaders, teamGames, gameLog, form, rotation, percentile, ranks, onPace,
-  lastNight, cmpStr,
+  STAT, LEADER_STATS, datesOf, leaders, teamGames, gameLog, form, rotation, percentile, ranks, onPace, cmpStr,
 } from "./stats.js";
 
 initChrome("");
@@ -17,13 +17,14 @@ const app = document.getElementById("app");
 const id = new URLSearchParams(location.search).get("id") || "";
 
 try {
-  render(await loadHistory());
+  const [rows, nights] = await Promise.all([loadHistory(), loadNights().catch((err) => { console.error(err); return []; })]);
+  render(rows, nights);
 } catch (err) {
   console.error(err);
   app.replaceChildren(errorBox(err));
 }
 
-function render(rows) {
+function render(rows, nights) {
   const dates = datesOf(rows);
   const day = dates[dates.length - 1];
   const mine = rows.filter((r) => r.item_id === id);
@@ -37,8 +38,8 @@ function render(rows) {
   const latest = mine.reduce((a, b) => (b.date > a.date ? b : a));
   const dayRows = rows.filter((r) => r.date === latest.date);
   document.title = `${latest.item} · NBA Stat Tracker`;
-  if (latest.kind === "team") renderTeam(rows, latest, dayRows, day);
-  else renderPlayer(rows, latest, dayRows, day);
+  if (latest.kind === "team") renderTeam(rows, latest, dayRows, day, nights);
+  else renderPlayer(rows, latest, dayRows, day, nights);
 }
 
 // Function declarations (hoisted): render() runs at load, above these lines.
@@ -54,12 +55,13 @@ function section(title, text, ...kids) {
 }
 
 // ------------------------------------------------------------------ player
-function renderPlayer(rows, r, dayRows, day) {
+function renderPlayer(rows, r, dayRows, day, nights) {
   const tg = teamGames(dayRows);
   const stale = r.date !== day;
   const led = LEADER_STATS.filter((s) => leaders(dayRows, s, 1, tg)[0]?.item_id === r.item_id);
-  const night = lastNight(rows, r.date);
-  const topNight = night.players.slice(0, 3).some((g) => g.item_id === r.item_id);
+  const lastPlayed = [...nights].reverse().find((n) => n.games.length);
+  const topNight = !!lastPlayed && lastPlayed.top.slice(0, 3).some((g) => g.item_id === r.item_id);
+  const potn = nights.filter((n) => n.potn && n.potn.item_id === r.item_id).length;
   const f = form(rows, r.date).find((x) => x.item_id === r.item_id) || null;
   const log = gameLog(rows, r.item_id);
   const pace = onPace(r, tg);
@@ -74,7 +76,8 @@ function renderPlayer(rows, r, dayRows, day) {
         teamLogo(r.team, 24),
         teamRow ? nameLink(teamRow, teamRow.item) : h("span", { text: r.team }),
         h("span", { class: "muted", text: `· ${plural(r.games, "game")} · ${fmtStat(r.minutes)} min a game` })),
-      led.length ? h("div", { class: "tags" }, led.map((s) => h("span", { class: "tag gold", text: `Leads the NBA: ${STAT[s].label}` }))) : null,
+      led.length || potn ? h("div", { class: "tags" }, led.map((s) => h("span", { class: "tag gold", text: `Leads the NBA: ${STAT[s].label}` })),
+        potn ? h("a", { class: "tag gold", href: "potn.html", text: `Player of the Night ×${potn}` }) : null) : null,
       h("div", { class: "ph-actions" }, starButton(r),
         h("a", { class: "btn", href: `compare.html?a=${encodeURIComponent(r.item_id)}`, text: "Compare with…" }),
         h("a", { class: "btn", href: `trends.html`, text: "Trends" })),
@@ -124,27 +127,78 @@ function renderPlayer(rows, r, dayRows, day) {
                     text: f.recent[k] == null || f.before[k] == null ? "–" : fmtSigned(Math.round((f.recent[k] - f.before[k]) * 10) / 10) }))))))))
     : null;
 
-  // game log
-  const lines = log.lines;
-  const highs = lines.length ? ["points", "rebounds", "assists"].map((k) => {
-    const best = lines.reduce((a, b) => (b[k] > a[k] ? b : a));
-    return tile(`Tracked high: ${STAT[k].label.split(" ")[0].toLowerCase()}`, String(best[k]), `${fmtDay(best.date)} · ${best.points} pts, ${best.rebounds} reb, ${best.assists} ast`);
-  }) : [];
-  const chart = h("div", {});
-  if (lines.length) {
-    columns(chart, { days: [...lines].reverse().map((g) => ({ date: g.date, value: g.points,
-      extra: [{ value: `${g.rebounds} reb · ${g.assists} ast`, label: "" }, { value: `${g.fgm}-${g.fga}`, label: "FG" }] })),
-      name: "points", digits: 0, highlight: (d) => d.value === Math.max(...lines.map((g) => g.points)), ariaLabel: "Points in each tracked game" });
-  }
-  const logSec = section("Game log",
-    `Every game since tracking began on ${fmtDay(log.first)} (he had ${plural(log.firstGames ?? 0, "game")} by then), rebuilt from the change in his season totals between daily runs. `
-      + (log.spans.length ? `${plural(log.spans.reduce((a, s) => a + s.games, 0), "game")} fell in gaps between runs and can't be split out.` : ""),
-    lines.length ? h("div", { class: "tiles" }, highs) : null,
-    h("div", { class: "card", style: "margin-top:12px" },
-      lines.length ? h("div", { class: "f-chart" }, chart) : emptyState("No single game tracked yet."),
-      lines.length ? h("div", { class: "scroll" }, gameTable(lines)) : null));
+  // game log: his line in every game this season, from the box scores of the
+  // nights his team(s) played (loaded after the page is drawn)
+  const logSec = section("Game log", "Every game he has played this season, newest first, from ESPN's box scores.",
+    h("p", { class: "loading", text: "Loading his games…" }));
+  const teamsOf = new Set(rows.filter((x) => x.item_id === r.item_id).map((x) => x.team));
+  const played = nights.filter((n) => n.games.some((g) => g.final && (teamsOf.has(g.home.team) || teamsOf.has(g.away.team))));
+  fillGameLog(logSec, r, played, log);
 
   app.replaceChildren(...[head, tiles, paceLine, ranksSec, formSec, logSec].filter(Boolean));
+}
+
+async function fillGameLog(sec, r, played, log) {
+  const body = sec.querySelector(".loading");
+  let lines = [];
+  try {
+    const all = await Promise.all(played.map((n) => loadNight(n.night).then((ls) => [n, ls])));
+    for (const [n, ls] of all) {
+      const g = ls.find((x) => x.item_id === r.item_id);
+      if (!g) continue;
+      const game = n.games.find((x) => x.id === g.game);
+      const mine = g.home ? game.home : game.away, theirs = g.home ? game.away : game.home;
+      lines.push({ ...g, date: n.night, score: `${mine.score}–${theirs.score}`, potn: n.potn?.item_id === r.item_id });
+    }
+  } catch (err) {
+    console.error(err);
+    lines = null;
+  }
+  if (!lines) {               // the box scores didn't load: the snapshot log instead
+    body.replaceWith(snapshotLog(log));
+    return;
+  }
+  lines.reverse();
+  if (!lines.length) { body.replaceWith(emptyState("No games this season yet.")); return; }
+  const high = (k) => lines.reduce((a, b) => (b[k] > a[k] ? b : a));
+  const highs = h("div", { class: "tiles" }, ["points", "rebounds", "assists"].map((k) => {
+    const best = high(k);
+    return tile(`Season high: ${STAT[k].label.split(" ")[0].toLowerCase()}`, String(best[k]),
+      `${fmtDay(best.date)} ${best.home ? "vs" : "@"} ${best.opp} · ${best.points} pts, ${best.rebounds} reb, ${best.assists} ast`);
+  }), tile("Player of the Night", String(lines.filter((g) => g.potn).length), "nights this season"));
+  const chart = h("div", {});
+  const top = Math.max(...lines.map((g) => g.points));
+  columns(chart, { days: [...lines].reverse().map((g) => ({ date: g.date, value: g.points,
+    extra: [{ value: `${g.home ? "vs" : "@"} ${g.opp} · ${g.win ? "W" : "L"} ${g.score}`, label: "" },
+            { value: `${g.rebounds} reb · ${g.assists} ast`, label: "" }, { value: `${g.fgm}-${g.fga}`, label: "FG" }] })),
+    name: "points", digits: 0, highlight: (d) => d.value === top, ariaLabel: "Points in each game this season" });
+  const wins = lines.filter((g) => g.win).length;
+  sec.querySelector(".section-head p").textContent =
+    `${plural(lines.length, "game")} this season (${wins}–${lines.length - wins}), newest first, from ESPN's box scores. Each date opens that night on Today.`;
+  body.replaceWith(h("div", {}, highs,
+    h("div", { class: "card", style: "margin-top:12px" }, h("div", { class: "f-chart" }, chart),
+      h("div", { class: "scroll" }, boxLogTable(lines)))));
+}
+
+function boxLogTable(lines) {
+  return h("table", { class: "data" },
+    h("thead", {}, h("tr", {}, h("th", { text: "Date" }), h("th", { text: "Opp" }), h("th", { text: "Result" }),
+      ["MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV", "FG", "3P", "FT", "+/-", "EFF"].map((t) => h("th", { class: "n", text: t })), h("th", { text: "" }))),
+    h("tbody", {}, lines.map((g) => h("tr", {},
+      h("td", {}, h("a", { class: "name-link", href: `index.html?night=${g.date}`, text: fmtDay(g.date) })),
+      h("td", {}, h("span", { class: "team-cell" }, h("span", { class: "muted", text: g.home ? "vs" : "@" }), teamLogo(g.opp, 16), g.opp)),
+      h("td", { class: g.win ? "change-up" : "change-down", text: `${g.win ? "W" : "L"} ${g.score}` }),
+      [g.minutes, g.points, g.rebounds, g.assists, g.steals, g.blocks, g.turnovers].map((v, i) => h("td", { class: `n${i === 1 ? " strong" : ""}`, text: v })),
+      h("td", { class: "n", text: `${g.fgm}-${g.fga}` }), h("td", { class: "n", text: `${g.fg3m}-${g.fg3a}` }), h("td", { class: "n", text: `${g.ftm}-${g.fta}` }),
+      h("td", { class: "n", text: `${g.plus_minus > 0 ? "+" : ""}${g.plus_minus}` }), h("td", { class: "n", text: g.eff }),
+      h("td", {}, g.potn || g.tags.length ? h("span", { class: "tags" }, g.potn ? h("span", { class: "tag gold", text: "Player of the night" }) : null,
+        g.tags.map((t) => h("span", { class: "tag", text: t }))) : null)))));
+}
+
+// The older log, rebuilt from the change in season totals between daily runs.
+function snapshotLog(log) {
+  const lines = log.lines;
+  return lines.length ? h("div", { class: "card" }, h("div", { class: "scroll" }, gameTable(lines))) : emptyState("No single game tracked yet.");
 }
 
 function gameTable(lines) {
@@ -159,10 +213,9 @@ function gameTable(lines) {
 }
 
 // ------------------------------------------------------------------ team
-function renderTeam(rows, t, dayRows, day) {
+function renderTeam(rows, t, dayRows, day, nights) {
   const teams = dayRows.filter((r) => r.kind === "team");
   const tg = teamGames(dayRows);
-  const log = gameLog(rows, t.item_id);
   const pace = onPace(t, tg);
   const rk = (stat) => ranks(teams, stat, STAT[stat].lowerIsBetter)[t.item_id];
   const record = t.wins != null ? `${t.wins}–${t.losses}` : null;
@@ -197,23 +250,33 @@ function renderTeam(rows, t, dayRows, day) {
         h("span", { class: "muted", text: ` (win % ${fmtValue("win_pct", t.win_pct)} × 82 games).` }))
     : null;
 
-  // results
-  const lines = log.lines;
+  // results: every finished game this season from the box scores, newest first
+  const lines = [];
+  for (const n of nights) {
+    for (const g of n.games) {
+      if (!g.final || (g.home.team !== t.team && g.away.team !== t.team)) continue;
+      const home = g.home.team === t.team;
+      const mine = home ? g.home : g.away, theirs = home ? g.away : g.home;
+      lines.push({ date: n.night, opponent: theirs.team, home, points: mine.score, opp: theirs.score, win: mine.win, status: g.status });
+    }
+  }
+  lines.reverse();
   const strip = h("div", { class: "results" }, [...lines].reverse().map((g) => h("span", {
-    class: `res ${g.win ? "w" : "l"}`, title: `${fmtDay(g.date)}: ${g.win ? "won" : "lost"} ${g.points}–${g.opp}${g.opponent ? ` vs ${g.opponent}` : ""}`,
+    class: `res ${g.win ? "w" : "l"}`, title: `${fmtDay(g.date)}: ${g.win ? "won" : "lost"} ${g.points}–${g.opp} ${g.home ? "vs" : "@"} ${g.opponent}`,
     text: g.win ? "W" : "L" })));
   const resultsTable = h("table", { class: "data" },
     h("thead", {}, h("tr", {}, h("th", { text: "Date" }), h("th", { text: "Opponent" }), h("th", { text: "Result" }), h("th", { class: "n", text: "Score" }), h("th", { class: "n", text: "Margin" }))),
     h("tbody", {}, lines.map((g) => h("tr", {},
-      h("td", { text: fmtDay(g.date), title: g.prev ? `Between the ${g.prev} and ${g.date} runs` : "" }),
-      h("td", {}, g.opponent ? h("span", { class: "team-cell" }, teamLogo(g.opponent, 18), h("a", { class: "name-link", href: profileHref(`team-${g.opponent}`), text: g.opponent })) : h("span", { class: "muted", text: "not matched" })),
-      h("td", { class: g.win ? "change-up" : "change-down", text: g.win ? "Won" : "Lost" }),
+      h("td", {}, h("a", { class: "name-link", href: `index.html?night=${g.date}`, text: fmtDay(g.date) })),
+      h("td", {}, h("span", { class: "team-cell" }, h("span", { class: "muted", text: g.home ? "vs" : "@" }), teamLogo(g.opponent, 18),
+        h("a", { class: "name-link", href: profileHref(`team-${g.opponent}`), text: g.opponent }))),
+      h("td", { class: g.win ? "change-up" : "change-down", text: `${g.win ? "Won" : "Lost"}${g.status && g.status !== "Final" ? ` (${g.status.replace("Final/", "")})` : ""}` }),
       h("td", { class: "n", text: `${g.points}–${g.opp}` }),
       h("td", { class: "n", text: fmtSigned(g.points - g.opp, 0) })))));
   const wins = lines.filter((g) => g.win).length;
   const resultsSec = section("Results", lines.length
-    ? `${wins}–${lines.length - wins} in ${plural(lines.length, "tracked game")} since ${fmtDay(log.first)}. Scores come from the change in points scored and allowed between daily runs; the opponent is the team whose score mirrors it.`
-    : "No single game tracked yet.",
+    ? `${wins}–${lines.length - wins} in ${plural(lines.length, "game")} since opening night, newest first, from ESPN's box scores. Each date opens that night on Today.`
+    : "No games yet.",
     lines.length ? h("div", { class: "card pad" }, strip) : null,
     lines.length ? h("div", { class: "card", style: "margin-top:12px" }, h("div", { class: "scroll" }, resultsTable)) : null);
 

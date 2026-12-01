@@ -1,33 +1,36 @@
-// Today page: last night's games (rebuilt from the change in season totals)
-// with the player of the night, the top performers and the night's bests,
-// for any night; the league leaders, who is hot and cold, the standings, the
+// Today page: last night's games from ESPN's box scores (final scores, the
+// player of the night, the top performers and the night's bests, for any
+// night of the season); the league leaders, who is hot and cold, the standings, the
 // biggest moves since the previous run, the run's status, and every item's
 // latest values.
 import {
-  h, icon, initChrome, loadHistory, loadStatus, errorBox, emptyState, fmt, fmtDay, fmtWeekday,
+  h, icon, initChrome, loadHistory, loadStatus, loadNights, loadNight, errorBox, emptyState, fmt, fmtDay, fmtWeekday,
   fmtRunTime, relTime, fmtStat, fmtSigned, fmtValue, delta, plural, starButton, store,
-  avatar, teamLogo, nameLink, christmasCountdown, christmasTree, daysBetween, addDays,
+  avatar, teamLogo, nameLink, christmasCountdown, christmasTree, addDays,
 } from "./common.js";
 import { tableView } from "./charts.js";
 import {
   STATS, STAT, LEADER_STATS, MOVE_LIMIT, MOVE_MIN_GAMES, FORM_GAMES, FORM_MIN_MINUTES, FORM_MIN_BEFORE,
-  compare, moves, changes, leaders, teamGames, minimumText, datesOf, cmpStr, lastNight, form, standings, byEff,
+  compare, moves, changes, leaders, teamGames, minimumText, datesOf, cmpStr, form, standings,
 } from "./stats.js";
 
 initChrome("index.html");
 const app = document.getElementById("app");
 // (declared before the top-level await below runs render)
 const EFF_TEXT = "EFF is the NBA's efficiency rating: points + rebounds + assists + steals + blocks − missed shots − turnovers.";
+// The stats whose leaders wear the green (Grinch) hat instead of Santa's: the stealers.
+const GRINCH_STATS = new Set(["rebounds", "steals", "blocks"]);
 
 try {
-  const [status, rows] = await Promise.all([loadStatus(), loadHistory()]);
-  render(status, rows);
+  const [status, rows, nights] = await Promise.all([loadStatus(), loadHistory(),
+    loadNights().catch((err) => { console.error(err); return []; })]);
+  render(status, rows, nights);
 } catch (err) {
   console.error(err);
   app.replaceChildren(errorBox(err));
 }
 
-function render(status, rows) {
+function render(status, rows, nights) {
   const dates = datesOf(rows);
   const day = dates[dates.length - 1];
   if (!day) {
@@ -38,7 +41,7 @@ function render(status, rows) {
   const cmp = compare(rows, day);
   const ch = changes(cmp);
   const prevDates = [...new Set(Object.values(cmp.previous).filter(Boolean))].sort();
-  const night = lastNight(rows, day);
+  const lastPlayed = [...nights].reverse().find((n) => n.games.length);
   const hot = form(rows, day);
 
   // Santa hats: each category's leader, the hottest player, and the night's
@@ -46,11 +49,11 @@ function render(status, rows) {
   const base = new Set();
   for (const stat of LEADER_STATS) { const top = leaders(today, stat, 1)[0]; if (top) base.add(top.item_id); }
   if (hot[0] && hot[0].change > 0) base.add(hot[0].item_id);
-  const hats = new Set([...base, ...night.top.slice(0, 3).map((g) => g.item_id)]);
+  const hats = new Set([...base, ...(lastPlayed ? lastPlayed.top.slice(0, 3).map((g) => g.item_id) : [])]);
 
   app.replaceChildren(
     head(status, day),
-    lastNightSection(rows, dates, base),
+    lastNightSection(nights, status.run_date, base),
     leadersSection(today, ch, day, prevDates, hats),
     formSection(hot, day, hats),
     standingsSection(today),
@@ -82,31 +85,12 @@ function sectionHead(title, text) {
   return h("div", { class: "section-head" }, h("h2", { text: title }), text ? h("p", { text }) : null);
 }
 
-// ------------------------------------------------------------------ last night: top performers
-// A run on day D (after 08:00 UTC) holds the games of the US night D − 1.
-// Every run date after the first has its own night; the picker steps through
-// them, and ?night=YYYY-MM-DD links to one.
-function nightTitle(day, prevDates, latest) {
-  const prev = prevDates[0];
-  const single = prevDates.length === 1 && daysBetween(prev, day) === 1;
-  const gameNight = addDays(day, -1);
-  if (!prev) return { title: "Last night", sub: "" };
-  if (single) return { title: latest ? "Last night" : `Night of ${fmtWeekday(gameNight)}`, sub: latest ? fmtWeekday(gameNight) : "" };
-  return { title: latest ? `Games since ${fmtDay(prev)}` : `Games of ${fmtDay(prev)} – ${fmtDay(gameNight)}`, sub: "" };
-}
-
-function nightOptions(dates) {
-  // newest first; labels use the previous run date in the list (cheap; the
-  // section title uses each item's actual previous run)
-  const out = [];
-  for (let i = dates.length - 1; i >= 1; i--) {
-    const d = dates[i], prev = dates[i - 1];
-    const label = daysBetween(prev, d) === 1 ? fmtWeekday(addDays(d, -1)) : `${fmtDay(prev)} – ${fmtDay(addDays(d, -1))}`;
-    out.push({ day: d, label: i === dates.length - 1 ? `${label} (latest)` : label });
-  }
-  return out;
-}
-
+// ------------------------------------------------------------------ last night: box scores from ESPN
+// Each night (a US date) comes from data/nights.json (tracker/nights.py):
+// the final scores, the player of the night and top performers by EFF, the
+// night's best in six stats, and the milestones. The full box score list of
+// a night loads from data/nights/<night>.json when it is opened. The picker
+// steps through every night with games; ?night=YYYY-MM-DD links to one.
 function lineText(g) {
   return [`${g.rebounds} REB`, `${g.assists} AST`, g.steals ? `${g.steals} STL` : null, g.blocks ? `${g.blocks} BLK` : null]
     .filter(Boolean).join(" · ");
@@ -114,13 +98,25 @@ function lineText(g) {
 function shooting(g) {
   return `${g.fgm}-${g.fga} FG · ${g.fg3m}-${g.fg3a} 3P · ${g.ftm}-${g.fta} FT`;
 }
+// "@ SAC · W 113–105": where the game was, the result and the score
+function gameText(g, games) {
+  const game = games.get(g.game);
+  const mine = game && (g.home ? game.home : game.away), theirs = game && (g.home ? game.away : game.home);
+  const score = mine && mine.score != null ? ` ${mine.score}–${theirs.score}` : "";
+  return `${g.home ? "vs" : "@"} ${g.opp} · ${g.win ? "W" : "L"}${score}`;
+}
 
-function lastNightSection(rows, dates, baseHats) {
-  const nights = nightOptions(dates);
-  const latest = dates[dates.length - 1];
-  const asked = new URLSearchParams(location.search).get("night");
-  let current = nights.some((n) => n.day === asked) ? asked : latest;
+function lastNightSection(nights, runDate, baseHats) {
+  const played = nights.filter((n) => n.games.length);
   const section = h("section", { class: "section", id: "last-night" });
+  if (!played.length) {
+    section.append(sectionHead("Last night"), h("div", { class: "card" }, emptyState("No box scores yet.")));
+    return section;
+  }
+  const latest = played[played.length - 1].night;
+  const expected = addDays(runDate, -1);
+  const asked = new URLSearchParams(location.search).get("night");
+  let current = played.some((n) => n.night === asked) ? asked : latest;
 
   function pick(day) {
     current = day;
@@ -131,130 +127,151 @@ function lastNightSection(rows, dates, baseHats) {
   }
 
   function paint() {
-    const night = lastNight(rows, current);
-    const prevDates = [...new Set(Object.values(night.previous).filter(Boolean))].sort();
-    const { title, sub } = nightTitle(current, prevDates, current === latest);
+    const night = played.find((n) => n.night === current);
+    const date = fmtWeekday(night.night);
+    const isLast = night.night === expected;
+    const games = new Map(night.games.map((g) => [g.id, g]));
     const hats = new Set([...baseHats, ...night.top.slice(0, 3).map((g) => g.item_id)]);
-    const picker = nights.length > 1 ? nightPicker(nights, current, pick) : null;
-    const headWith = (text) => h("div", { class: "section-head night-head" },
-      h("div", {}, h("h2", {}, title, sub ? h("span", { class: "h2-sub", text: ` · ${sub}` }) : null), text ? h("p", { text }) : null),
-      picker);
 
-    if (!prevDates.length) {
-      section.replaceChildren(headWith(), h("div", { class: "card" }, emptyState("First run: games show up from the second run on.")));
-      return;
-    }
-    const players = night.players;
-    if (!players.length) {
-      section.replaceChildren(headWith(), h("div", { class: "card" }, emptyState(`Nobody played between the ${prevDates.map(fmtDay).join(", ")} run and this one.`)));
-      return;
-    }
-    const paired = new Set(night.games.flatMap((g) => [g.winner.item_id, g.loser.item_id]));
-    const single = night.teams.filter((t) => !paired.has(t.item_id));
-    const gameCount = night.games.length + Math.ceil(single.length / 2);
-    const intro = `${plural(players.length, "player")}${night.teams.length ? ` in ${plural(gameCount, "game")}` : ""}. `
-      + "Each box score is a player's season totals at this run minus at the previous one, when he played exactly one game in between. "
-      + "Top performers are ranked by EFF.";
-
-    // final scores, closest first
-    const scoreCards = [...night.games].sort((a, b) => (a.winner.points - a.loser.points) - (b.winner.points - b.loser.points))
-      .map((g) => h("div", { class: "score card" },
-        [g.winner, g.loser].map((t, i) => h("a", { class: `score-team${i === 0 ? " won" : ""}`, href: `profile.html?id=${t.item_id}` },
-          teamLogo(t.team, 26), h("span", { class: "abbr", text: t.team }), h("span", { class: "pts", text: t.points }))),
-        h("div", { class: "score-note", text: g.winner.points - g.loser.points <= 5 ? `Close one: ${g.winner.points - g.loser.points}` : `By ${g.winner.points - g.loser.points}` })));
-    for (const t of single) {
-      scoreCards.push(h("div", { class: "score card" },
-        h("a", { class: `score-team${t.win ? " won" : ""}`, href: `profile.html?id=${t.item_id}` },
-          teamLogo(t.team, 26), h("span", { class: "abbr", text: t.team }), h("span", { class: "pts small", text: `${t.points}–${t.opp}` })),
-        h("div", { class: "score-note", text: `${t.win ? "Won" : "Lost"}; opponent not matched` })));
+    // a note when the night before the latest run is not the one shown
+    let note = null;
+    if (current === latest && !isLast) {
+      const exp = nights.find((n) => n.night === expected);
+      note = exp && !exp.games.length
+        ? `No NBA games were played on ${fmtWeekday(expected)}; showing ${date}.`
+        : !exp && expected > latest ? `${fmtWeekday(expected)}'s box scores aren't in yet; showing ${date}.` : null;
     }
 
+    const head = h("div", { class: "section-head night-head" },
+      h("div", {},
+        h("div", { class: "eyebrow", text: isLast ? "Last night" : "Game night" }),
+        h("h2", { text: date }),
+        h("p", { text: `${plural(night.games.length, "game")}, ${plural(night.players, "player")}. Box scores from ESPN. `
+          + "Top performers are ranked by EFF, the NBA's efficiency rating." })),
+      nightPicker(played, current, latest, pick));
+
+    const scoreCards = night.games.map((g) => scoreCard(g));
     const [mvp, ...rest] = night.top;
-    const marked = players.filter((g) => g.tags.length);
-    const milestones = marked.length
-      ? h("div", { class: "card milestones" }, h("h3", { text: `Milestones (${marked.length})` }),
-          h("ul", {}, marked.map((g) => h("li", {},
-            nameLink(g), h("span", { class: "muted small", text: ` ${g.team} · ${g.points} PTS, ${g.rebounds} REB, ${g.assists} AST` }),
+    const milestones = night.milestones.length
+      ? h("div", { class: "card milestones" }, h("h3", { text: `Milestones · ${date} (${night.milestones.length})` }),
+          h("ul", {}, night.milestones.map((g) => h("li", {},
+            nameLink(g), h("span", { class: "muted small", text: ` ${g.team} ${gameText(g, games)} · ${g.points} PTS, ${g.rebounds} REB, ${g.assists} AST` }),
             h("span", { class: "tags" }, g.tags.map((t) => h("span", { class: "tag", text: t })))))))
       : null;
 
-    const byEffAll = [...players].sort(byEff);
-    const table = tableView(
-      [{ key: "rank", label: "#", num: true, digits: 0 }, { key: "item", label: "Player" }, { key: "team", label: "Team" },
-       { key: "eff", label: "EFF", num: true, digits: 0 }, { key: "minutes", label: "MIN", num: true, digits: 0 },
-       { key: "points", label: "PTS", num: true, digits: 0 }, { key: "rebounds", label: "REB", num: true, digits: 0 },
-       { key: "assists", label: "AST", num: true, digits: 0 }, { key: "steals", label: "STL", num: true, digits: 0 },
-       { key: "blocks", label: "BLK", num: true, digits: 0 }, { key: "turnovers", label: "TOV", num: true, digits: 0 },
-       { key: "fg", label: "FG" }, { key: "fg3", label: "3P" }, { key: "ft", label: "FT" }],
-      byEffAll.map((g, i) => ({ ...g, rank: i + 1, fg: `${g.fgm}-${g.fga}`, fg3: `${g.fg3m}-${g.fg3a}`, ft: `${g.ftm}-${g.fta}` })),
-      `Every box score (${players.length}), best EFF first`);
-
-    section.replaceChildren(
-      headWith(intro),
-      scoreCards.length ? h("div", { class: "scores" }, scoreCards) : null,
-      h("h3", { class: "sub-head", text: "Top performers" }),
-      playerOfTheNight(mvp, hats),
-      rest.length ? h("div", { class: "perfs" }, rest.slice(0, 6).map((g, i) => perfCard(g, i + 2, hats))) : null,
-      night.bests.length ? h("h3", { class: "sub-head", text: "Best of the night" }) : null,
+    section.replaceChildren(...[
+      head,
+      note ? h("p", { class: "note night-note", text: note }) : null,
+      h("h3", { class: "sub-head", text: `Final scores · ${date}` }),
+      h("div", { class: "scores" }, scoreCards),
+      mvp ? h("h3", { class: "sub-head", text: `Top performers · ${date}` }) : null,
+      mvp ? playerOfTheNight(mvp, date, games, hats) : null,
+      rest.length ? h("div", { class: "perfs" }, rest.slice(0, 6).map((g, i) => perfCard(g, i + 2, games, hats))) : null,
+      night.bests.length ? h("h3", { class: "sub-head", text: `Best of the night · ${date}` }) : null,
       night.bests.length ? h("div", { class: "bests" }, night.bests.map((b) => bestCard(b, hats))) : null,
       milestones,
-      night.multi ? h("p", { class: "note", text: `${plural(night.multi, "player")} played more than one game since the previous run; those games can't be told apart, so they aren't listed.` }) : null,
       h("p", { class: "note", text: EFF_TEXT }),
-      h("div", { class: "card", style: "margin-top:12px" }, table));
+      h("div", { class: "card", style: "margin-top:12px" }, boxScoreTable(night, games)),
+    ].filter(Boolean));
   }
 
   paint();
   return section;
 }
 
-function nightPicker(nights, current, onPick) {
-  const i = nights.findIndex((n) => n.day === current);
-  const select = h("select", { "aria-label": "Pick a night" },
-    nights.map((n) => h("option", { value: n.day, text: n.label, selected: n.day === current })));
+function scoreCard(g) {
+  const row = (side, at) => h("a", { class: `score-team${side.win ? " won" : ""}`, href: `profile.html?id=team-${side.team}` },
+    teamLogo(side.team, 26),
+    h("span", { class: "abbr" }, at ? h("span", { class: "at", text: "@ " }) : null, side.team,
+      side.record ? h("small", { text: ` ${side.record}` }) : null),
+    h("span", { class: "pts", text: g.final && side.score != null ? side.score : "" }));
+  const margin = g.final ? Math.abs(g.home.score - g.away.score) : null;
+  const status = g.final ? `${g.status}${margin <= 5 ? ` · close one: ${margin}` : ` · by ${margin}`}` : g.status;
+  return h("div", { class: "score card" }, row(g.away, false), row(g.home, true), h("div", { class: "score-note", text: status }));
+}
+
+function nightPicker(nights, current, latest, onPick) {
+  const list = [...nights].reverse();   // newest first
+  const i = list.findIndex((n) => n.night === current);
+  const select = h("select", { "aria-label": "Pick a game night" },
+    list.map((n) => h("option", { value: n.night, selected: n.night === current,
+      text: `${fmtWeekday(n.night)}${n.night === latest ? " (latest)" : ""}` })));
   select.addEventListener("change", () => onPick(select.value));
   const step = (text, label, target) => h("button", { type: "button", class: "btn", "aria-label": label, title: label,
     disabled: !target, onclick: () => onPick(target) }, text);
-  return h("div", { class: "night-picker field" }, "Night",
-    h("div", { class: "np-row" }, step("‹", "Earlier night", nights[i + 1]?.day), select, step("›", "Later night", nights[i - 1]?.day)));
+  return h("div", { class: "night-picker field" }, "Game night",
+    h("div", { class: "np-row" }, step("‹", "Earlier night", list[i + 1]?.night), select, step("›", "Later night", list[i - 1]?.night)));
 }
 
-function playerOfTheNight(g, hats) {
+function playerOfTheNight(g, date, games, hats) {
   const box = (v, k) => h("div", { class: "pn-stat" }, h("b", { text: v }), h("span", { text: k }));
-  return h("article", { class: "card potn", "aria-label": "Player of the night" },
-    h("div", { class: "potn-badge" }, icon("star"), "Player of the night"),
+  return h("article", { class: "card potn", "aria-label": `Player of the night, ${date}` },
+    h("div", { class: "potn-badge" }, icon("star"), `Player of the night · ${date}`),
     avatar(g, { size: 112, hat: hats.has(g.item_id) }),
     h("div", { class: "potn-body" },
       h("div", { class: "potn-name" }, nameLink(g)),
-      h("div", { class: "perf-team" }, teamLogo(g.team, 18), `${g.team} · ${g.position} · ${g.minutes} min`),
+      h("div", { class: "perf-team" }, teamLogo(g.team, 18), `${g.team} ${gameText(g, games)} · ${g.minutes} min`),
       h("div", { class: "pn-stats" }, box(g.points, "PTS"), box(g.rebounds, "REB"), box(g.assists, "AST"),
         box(g.steals, "STL"), box(g.blocks, "BLK")),
-      h("div", { class: "perf-shoot", text: `${shooting(g)} · ${g.turnovers} TOV` }),
+      h("div", { class: "perf-shoot", text: `${shooting(g)} · ${g.turnovers} TOV · ${g.plus_minus > 0 ? "+" : ""}${g.plus_minus} +/-` }),
       g.tags.length ? h("div", { class: "tags" }, g.tags.map((t) => h("span", { class: "tag gold", text: t }))) : null),
     h("div", { class: "potn-eff", title: EFF_TEXT }, h("b", { text: g.eff }), h("span", { text: "EFF" })));
 }
 
-function perfCard(g, rank, hats) {
+function perfCard(g, rank, games, hats) {
   return h("article", { class: `card perf${rank <= 3 ? " podium" : ""}` },
     h("div", { class: "perf-rank", text: `#${rank}` }),
     avatar(g, { size: 72, hat: hats.has(g.item_id) }),
     h("div", { class: "perf-body" },
       h("div", { class: "perf-name" }, nameLink(g)),
-      h("div", { class: "perf-team" }, teamLogo(g.team, 18), `${g.team} · ${g.minutes} min`),
+      h("div", { class: "perf-team" }, teamLogo(g.team, 18), `${g.team} ${gameText(g, games)}`),
       h("div", { class: "perf-line" }, h("strong", { class: "perf-pts", text: g.points }), h("span", { text: " PTS" }),
         h("span", { class: "eff-badge", title: EFF_TEXT, text: `EFF ${g.eff}` })),
       h("div", { class: "perf-sub", text: lineText(g) }),
-      h("div", { class: "perf-shoot", text: shooting(g) }),
+      h("div", { class: "perf-shoot", text: `${shooting(g)} · ${g.minutes} min` }),
       g.tags.length ? h("div", { class: "tags" }, g.tags.map((t) => h("span", { class: "tag", text: t }))) : null));
 }
 
-function bestCard(b, hats) {
+function bestCard(b) {
   const [first, ...tied] = b.lines;
+  const hat = GRINCH_STATS.has(b.stat) ? "grinch" : "santa";
   return h("article", { class: "card best", "aria-label": `Most ${b.label.toLowerCase()}` },
     h("div", { class: "best-head" }, h("span", { class: "best-cat", text: b.label }), h("b", { class: "best-val", text: b.value })),
     h("div", { class: "best-who" },
-      avatar(first, { size: 40, hat: hats.has(first.item_id) }),
+      avatar(first, { size: 40, hat }),
       h("div", { class: "best-name" }, nameLink(first),
-        h("small", { text: tied.length ? `${first.team} · tied with ${tied.map((g) => g.item).slice(0, 2).join(", ")}${tied.length > 2 ? ` +${tied.length - 2}` : ""}` : first.team }))));
+        h("small", { text: tied.length
+          ? `${first.team} · tied with ${tied.slice(0, 2).map((g) => g.item).join(", ")}${tied.length > 2 ? ` +${tied.length - 2}` : ""}`
+          : `${first.team} vs ${first.opp}` }))));
+}
+
+// The night's every player line, loaded when the table is first opened.
+function boxScoreTable(night, games) {
+  const cols = [{ key: "rank", label: "#", num: true, digits: 0 }, { key: "item", label: "Player" }, { key: "team", label: "Team" },
+    { key: "game", label: "Game" }, { key: "eff", label: "EFF", num: true, digits: 0 }, { key: "minutes", label: "MIN", num: true, digits: 0 },
+    { key: "points", label: "PTS", num: true, digits: 0 }, { key: "rebounds", label: "REB", num: true, digits: 0 },
+    { key: "assists", label: "AST", num: true, digits: 0 }, { key: "steals", label: "STL", num: true, digits: 0 },
+    { key: "blocks", label: "BLK", num: true, digits: 0 }, { key: "turnovers", label: "TOV", num: true, digits: 0 },
+    { key: "fg", label: "FG" }, { key: "fg3", label: "3P" }, { key: "ft", label: "FT" }, { key: "pm", label: "+/-" }];
+  const box = h("details", { class: "table-view" },
+    h("summary", { text: `Every box score, ${fmtWeekday(night.night)} (${night.players} players, best EFF first)` }));
+  let loaded = false;
+  box.addEventListener("toggle", async () => {
+    if (!box.open || loaded) return;
+    loaded = true;
+    const wait = h("p", { class: "loading", text: "Loading…" });
+    box.append(wait);
+    try {
+      const lines = await loadNight(night.night);
+      const rows = lines.map((g, i) => ({ ...g, rank: i + 1, game: gameText(g, games), fg: `${g.fgm}-${g.fga}`,
+        fg3: `${g.fg3m}-${g.fg3a}`, ft: `${g.ftm}-${g.fta}`, pm: `${g.plus_minus > 0 ? "+" : ""}${g.plus_minus}` }));
+      wait.replaceWith(tableView(cols, rows).querySelector(".scroll"));
+    } catch (err) {
+      wait.replaceWith(errorBox(err));
+      loaded = false;
+    }
+  });
+  return box;
 }
 
 // ------------------------------------------------------------------ leaders
@@ -274,7 +291,7 @@ function leadersSection(today, ch, day, prevDates, hats) {
         h("span", { class: "lc-cat", text: meta.label }),
         h("span", { class: "lc-min", text: `${qualified} qualified` })),
       h("div", { class: "lc-top" },
-        avatar(first, { size: 48, hat: hats.has(first.item_id) }),
+        avatar(first, { size: 48, hat: GRINCH_STATS.has(stat) ? "grinch" : hats.has(first.item_id) }),
         h("div", { class: "lc-who" },
           h("div", { class: "lc-name" }, nameLink(first)),
           h("div", { class: "lc-team", title: `${first.position} · ${first.games} games` }, teamLogo(first.team, 16), `${first.team} · ${first.games} G`)),

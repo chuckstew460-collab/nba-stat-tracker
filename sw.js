@@ -6,7 +6,7 @@
 //          this device loaded.
 // Headshots and team logos (ESPN's image server) are kept in their own cache,
 // served from it first, and trimmed to the newest IMAGE_LIMIT.
-const CACHE = "nba-stat-tracker-v2";
+const CACHE = "nba-stat-tracker-v3";
 const IMAGES = "nba-stat-tracker-images-v1";
 const IMAGE_LIMIT = 400;
 const SHELL = [
@@ -16,6 +16,7 @@ const SHELL = [
   "compare.html",
   "trends.html",
   "profile.html",
+  "potn.html",
   "manifest.webmanifest",
   "assets/css/site.css",
   "assets/js/common.js",
@@ -26,6 +27,7 @@ const SHELL = [
   "assets/js/compare.js",
   "assets/js/trends.js",
   "assets/js/profile.js",
+  "assets/js/potn.js",
   "assets/icons/favicon.svg",
   "assets/icons/icon-192.png",
   "assets/icons/icon-512.png",
