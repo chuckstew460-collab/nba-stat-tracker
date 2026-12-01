@@ -3,10 +3,10 @@
     python -m tracker.issue             # needs GITHUB_TOKEN and GITHUB_REPOSITORY
     python -m tracker.issue --dry-run   # print the issue instead
 
-The issue is titled with the run date (YYYY-MM-DD). It lists last night's
-games (games.py): the final scores, the player of the night, the night's best
-in each category, the milestones and the top 10 performers' box scores (by
-efficiency). Then the 15 biggest moves under the move rule (moves.py) with the
+The issue is titled with the run date (YYYY-MM-DD). It starts with last
+night's games from ESPN's box scores (nights.py): the final scores, the player
+of the night, the night's best in six stats, the milestones and the top 10
+performers by EFF. Then the 15 biggest moves under the move rule (moves.py) with the
 old and new points per game, every item that appeared or disappeared, the
 status of each source, and the current leader in each category. It is opened every day, even with no
 changes. A second run on the same date edits that date's issue instead of
@@ -18,14 +18,15 @@ import argparse
 import json
 import os
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import requests
 
 from . import config
 from .build import read_history
-from .games import last_night
 from .moves import LEADER_STATS, MOVE_LIMIT, MOVE_MIN_GAMES, compare, leaders, moves
+from .nights import read_index
 
 LABEL = "daily-report"
 API = "https://api.github.com"
@@ -66,51 +67,86 @@ def _line(p: dict) -> str:
     return ", ".join([f"{p['points']} pts", f"{p['rebounds']} reb", f"{p['assists']} ast", *extra])
 
 
+def _player(p: dict) -> str:
+    return f"{_md(p['item'])} ({p['team']})"
+
+
 def _names(lines: list[dict], cap: int = 3) -> str:
-    names = ", ".join(_who(p) for p in lines[:cap])
+    names = ", ".join(_player(p) for p in lines[:cap])
     return names + (f" and {len(lines) - cap} more" if len(lines) > cap else "")
 
 
-def _last_night(night: dict, prev: list[str]) -> list[str]:
-    players = night["players"]
-    if not prev:
-        return ["## Last night", "", "_First run: games show up from the second run on._", ""]
-    out = [f"## Last night ({len(players)} {'player' if len(players) == 1 else 'players'})", ""]
-    if not players:
-        return out + [f"_Nobody played a game since the previous run ({', '.join(prev)})._", ""]
-    if night["games"]:
-        scores = [f"**{_md(g['winner']['team'])} {g['winner']['points']}**, {_md(g['loser']['team'])} {g['loser']['points']}"
-                  for g in sorted(night["games"], key=lambda g: g["winner"]["points"] - g["loser"]["points"])]
-        out += ["Final scores, closest first: " + " · ".join(scores), ""]
-    best = night["top"][0]
+def _weekday(day: str) -> str:
+    d = date.fromisoformat(day)
+    return f"{d:%a}, {d:%b} {d.day}"
+
+
+def _game(p: dict, games: dict) -> str:
+    """'@ SAC, W 113–105'"""
+    g = games.get(p["game"])
+    mine, theirs = (g["home"], g["away"]) if p["home"] else (g["away"], g["home"])
+    return f"{'vs' if p['home'] else '@'} {p['opp']}, {'W' if p['win'] else 'L'} {mine['score']}–{theirs['score']}"
+
+
+def _score(g: dict) -> str:
+    """'SA 125 @ **MIL 132**' (winner in bold), or the status of an unfinished game."""
+    side = lambda t: f"**{_md(t['team'])} {t['score']}**" if t["win"] else f"{_md(t['team'])} {t['score']}"
+    if not g["final"]:
+        return f"{_md(g['away']['team'])} @ {_md(g['home']['team'])} ({_md(g['status'])})"
+    extra = f" ({_md(g['status'])})" if g["status"] not in ("Final", "") else ""
+    return f"{side(g['away'])} @ {side(g['home'])}{extra}"
+
+
+def _last_night(nights: list[dict], run_date: str) -> list[str]:
+    """The night before the run date from the box scores (nights.py), or the
+    latest night with games when that one has none or isn't in yet."""
+    expected = (date.fromisoformat(run_date) - timedelta(days=1)).isoformat()
+    played = [n for n in nights if n["games"]]
+    if not played:
+        return ["## Last night", "", "_No box scores yet._", ""]
+    night = next((n for n in nights if n["night"] == expected), None)
+    note = []
+    if night is None or not night["games"]:
+        shown = played[-1]
+        if night is not None:
+            note = [f"_No NBA games were played on {_weekday(expected)}; showing {_weekday(shown['night'])}._", ""]
+        elif expected > shown["night"]:
+            note = [f"_The box scores for {_weekday(expected)} aren't in yet; showing {_weekday(shown['night'])}._", ""]
+        night = shown
+    games = {g["id"]: g for g in night["games"]}
+    title = "Last night" if night["night"] == expected else "Game night"
+    out = [f"## {title}: {_weekday(night['night'])} ({len(night['games'])} "
+           f"{'game' if len(night['games']) == 1 else 'games'}, {night['players']} players)", ""] + note
+    finals = [g for g in night["games"] if g["final"]]
+    others = [g for g in night["games"] if not g["final"]]
+    order = sorted(finals, key=lambda g: (abs(g["home"]["score"] - g["away"]["score"]), g["tip"], g["id"])) + others
+    out += ["Final scores, closest first: " + " · ".join(_score(g) for g in order), ""]
+    best = night["potn"]
+    if best is None:
+        return out
     tags = f" · {', '.join(best['tags'])}" if best["tags"] else ""
-    out += [f"🏆 **Player of the night: {_who(best)}** · {_line(best)} · {best['fgm']}-{best['fga']} FG · "
-            f"EFF {best['eff']}{tags}", ""]
+    out += [f"🏆 **Player of the night: {_player(best)}** · {_line(best)} · {best['fgm']}-{best['fga']} FG · "
+            f"EFF {best['eff']} · {_game(best, games)}{tags}", ""]
     if night["bests"]:
         out += ["**Best of the night:** " + " · ".join(
             f"{b['label']} {b['value']}: {_names(b['lines'])}" for b in night["bests"]), ""]
-    marked = [p for p in players if p["tags"]]
-    if marked:
+    if night["milestones"]:
         out += ["**Milestones**", ""]
-        out += [f"- {_who(p)}: {', '.join(p['tags'])} ({_line(p)})" for p in marked]
+        out += [f"- {_player(p)}: {', '.join(p['tags'])} ({_line(p)}, {_game(p, games)})" for p in night["milestones"]]
         out.append("")
     top = night["top"][:TOP_GAMES]
     out += [f"**Top {len(top)} performers** by efficiency (EFF = points + rebounds + assists + steals + "
-            f"blocks − missed shots − turnovers). Each line is the player's season totals now minus at the "
-            f"previous run ({', '.join(prev)}), when he played exactly one game in between.", "",
-            "| # | Player | EFF | MIN | PTS | REB | AST | STL | BLK | TOV | FG | 3P | FT |",
-            "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+            f"blocks − missed shots − turnovers), from ESPN's box scores.", "",
+            "| # | Player | Game | EFF | MIN | PTS | REB | AST | STL | BLK | TOV | FG | 3P | FT |",
+            "|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for i, p in enumerate(top, 1):
-        out.append(f"| {i} | {_who(p)} | **{p['eff']}** | {p['minutes']} | {p['points']} | {p['rebounds']} | "
-                   f"{p['assists']} | {p['steals']} | {p['blocks']} | {p['turnovers']} | {p['fgm']}-{p['fga']} | "
-                   f"{p['fg3m']}-{p['fg3a']} | {p['ftm']}-{p['fta']} |")
-    if night["multi"]:
-        out += ["", f"_{night['multi']} players played more than one game since the previous run; "
-                "their games can't be told apart, so they are not listed._"]
-    return out + [""]
+        out.append(f"| {i} | {_player(p)} | {_game(p, games)} | **{p['eff']}** | {p['minutes']} | {p['points']} | "
+                   f"{p['rebounds']} | {p['assists']} | {p['steals']} | {p['blocks']} | {p['turnovers']} | "
+                   f"{p['fgm']}-{p['fga']} | {p['fg3m']}-{p['fg3a']} | {p['ftm']}-{p['fta']} |")
+    return out + ["", f"[Every Player of the Night]({{site}}potn.html)", ""]
 
 
-def render(status: dict, rows: list[dict], site_url: str) -> str:
+def render(status: dict, rows: list[dict], site_url: str, nights: list[dict] | None = None) -> str:
     day = status["run_date"]
     cmp = compare(rows, day)
     top = moves(cmp)
@@ -122,7 +158,7 @@ def render(status: dict, rows: list[dict], site_url: str) -> str:
         f"Run at **{status['run_time'].replace('T', ' ').replace('Z', ' UTC')}** · "
         f"{len(ok)}/{len(status['sources'])} sources ok · {status['items']} items · "
         f"+{status['new_today']} new · −{status['gone_today']} gone · "
-        f"[Today]({site_url}) · [Browse]({site_url}browse.html) · [Trends]({site_url}trends.html)",
+        f"[Today]({site_url}) · [Browse]({site_url}browse.html) · [Trends]({site_url}trends.html) · [POTN]({site_url}potn.html)",
         "",
         "| Source | Format | Status | Items |",
         "|---|---|---|---:|",
@@ -132,7 +168,7 @@ def render(status: dict, rows: list[dict], site_url: str) -> str:
         out.append(f"| {s['name']} | {s.get('format', '')} | {state} | {s['count']} |")
     out.append("")
 
-    out += _last_night(last_night(rows, day), prev)
+    out += [x.replace("{site}", site_url) for x in _last_night(nights or [], day)]
 
     out += [f"## Biggest moves in points per game ({len(top)})", ""]
     if not prev:
@@ -208,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     status = json.loads((args.data_dir / "status.json").read_text(encoding="utf-8"))
     rows = read_history(args.data_dir / "history.csv")
-    body = render(status, rows, config.SITE_URL)
+    body = render(status, rows, config.SITE_URL, read_index(args.data_dir))
     token, repo = os.environ.get("GITHUB_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
     if args.dry_run or not (token and repo):
         sys.stdout.reconfigure(encoding="utf-8")

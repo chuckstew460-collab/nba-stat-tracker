@@ -1,6 +1,10 @@
 """status.json and the daily issue (render + open/update/close)."""
+import json
+from pathlib import Path
+
 from tracker.build import build_history, write_history
 from tracker.issue import GitHub, render
+from tracker.nights import build_night
 from tracker.status import build_status
 
 D1, D2 = "2026-11-18", "2026-11-19"
@@ -58,31 +62,47 @@ def test_issue_lists_moves_with_old_and_new_values(put, log, data_dir):
     assert "## League leaders" in body and "| Points per game | Player 1 (LAL) | 22.0 |" in body
 
 
-def test_issue_lists_last_nights_games(put, log, data_dir):
-    put(D1, players=[P(1, 20.0, 10, points_total=200, rebounds_total=50, assists_total=40),
-                     P(2, 9.0, 10, points_total=90)],
-        teams=[{"abbr": "BOS", "games": 10, "points_total": 1100, "opp_points_total": 1050},
-               {"abbr": "NY", "games": 10, "points_total": 1080, "opp_points_total": 1090}])
-    put(D2, players=[P(1, 22.0, 11, points_total=242, rebounds_total=62, assists_total=50),
-                     P(2, 9.0, 11, points_total=99)],
-        teams=[{"abbr": "BOS", "games": 11, "points_total": 1212, "opp_points_total": 1155},
-               {"abbr": "NY", "games": 11, "points_total": 1185, "opp_points_total": 1202}])
-    log(D2, [("espn_players", True, 2), ("espn_teams", True, 2)])
+NIGHT = json.loads((Path(__file__).parent / "fixtures" / "espn_night.json").read_text(encoding="utf-8"))
+
+
+def night_issue(put, log, data_dir, run_date, nights):
+    put(run_date, players=[P(1)])
+    log(run_date, [("espn_players", True, 1)])
     rows = build_history(data_dir / "raw")
     write_history(rows, data_dir / "history.csv")
-    body = render(build_status(data_dir), rows, SITE)
-    assert "## Last night (2 players)" in body
-    assert "Final scores, closest first: **BOS 112**, NY 105" in body
-    assert "- Player 1 (LAL): 40-point game, Triple-double (42 pts, 12 reb, 10 ast)" in body
-    assert ("🏆 **Player of the night: Player 1 (LAL)** · 42 pts, 12 reb, 10 ast · 0-0 FG · EFF 64 · "
-            "40-point game, Triple-double") in body
-    assert ("**Best of the night:** Points 42: Player 1 (LAL) · Rebounds 12: Player 1 (LAL) · "
-            "Assists 10: Player 1 (LAL)\n") in body
-    assert "**Top 2 performers** by efficiency" in body
-    assert "| 1 | Player 1 (LAL) | **64** | 0 | 42 | 12 | 10 |" in body
-    assert "| 2 | Player 2 (LAL) | **9** | 0 | 9 |" in body
-    assert body.index("Player of the night") < body.index("**Milestones**") < body.index("**Top 2 performers**")
+    return render(build_status(data_dir), rows, SITE, nights)
+
+
+def test_issue_lists_last_nights_games(put, log, data_dir):
+    body = night_issue(put, log, data_dir, "2026-12-01", [build_night(NIGHT)[0]])
+    assert "## Last night: Mon, Nov 30 (2 games, " in body
+    assert "Final scores, closest first: **NO 113** @ SAC 105 · DEN 99 @ **DET 112**" in body
+    assert ("🏆 **Player of the night: Zion Williamson (NO)** · 34 pts, 12 reb, 5 ast · 14-19 FG · EFF 41 · "
+            "@ SAC, W 113–105") in body
+    assert "**Best of the night:** Points 34: Zion Williamson (NO) · Rebounds 18: Nikola Jokic (DEN)" in body
+    assert "| 1 | Zion Williamson (NO) | @ SAC, W 113–105 | **41** | 38 | 34 | 12 | 5 |" in body
+    assert "| 2 | Nikola Jokic (DEN) | @ DET, L 99–112 | **40** |" in body
+    assert f"[Every Player of the Night]({SITE}potn.html)" in body
     assert body.index("## Last night") < body.index("## Biggest moves")
+
+
+def test_issue_says_when_last_nights_box_scores_are_missing(put, log, data_dir):
+    nights = [build_night(NIGHT)[0]]
+    body = night_issue(put, log, data_dir, "2026-12-02", nights)
+    assert "## Game night: Mon, Nov 30" in body
+    assert "_The box scores for Tue, Dec 1 aren't in yet; showing Mon, Nov 30._" in body
+
+
+def test_issue_says_when_there_were_no_games(put, log, data_dir):
+    nights = [build_night(NIGHT)[0], {"night": "2026-12-01", "games": [], "players": 0, "potn": None,
+                                      "top": [], "bests": [], "milestones": []}]
+    body = night_issue(put, log, data_dir, "2026-12-02", nights)
+    assert "_No NBA games were played on Tue, Dec 1; showing Mon, Nov 30._" in body
+
+
+def test_issue_without_box_scores(put, log, data_dir):
+    body = night_issue(put, log, data_dir, "2026-12-01", [])
+    assert "## Last night" in body and "_No box scores yet._" in body
 
 
 def test_issue_on_the_first_run_says_so(put, log, data_dir):

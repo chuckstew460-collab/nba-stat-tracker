@@ -1,8 +1,9 @@
-"""Run the daily pipeline in one command: fetch, build, status (and the issue).
+"""Run the daily pipeline in one command: fetch, box scores, build, nights,
+status (and the issue).
 
-    python -m tracker.run                 # fetch + build + status
+    python -m tracker.run                 # fetch + box scores + build + nights + status
     python -m tracker.run --issue         # ...then open/update the day's issue
-    python -m tracker.run --skip-fetch    # rebuild history and status from the raw files
+    python -m tracker.run --skip-fetch    # rebuild history, nights and status from the saved files
 
 GitHub Actions runs the same steps one by one (see .github/workflows/daily.yml)
 and then commits the data.
@@ -13,7 +14,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import build, config, fetch, issue, status
+from . import boxscores, build, config, fetch, issue, nights, status
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,7 +26,9 @@ def main(argv: list[str] | None = None) -> int:
     d = ["--data-dir", str(args.data_dir)]
     if not args.skip_fetch:
         fetch.main(d)
+        boxscores.main(d)
     build.main(d)
+    nights.main(d)
     status.main(d)
     if args.issue:
         issue.main(d)

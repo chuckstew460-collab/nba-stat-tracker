@@ -347,30 +347,6 @@ export const MILESTONES = [
   ["5+ steals", (g) => g.steals >= 5],
 ];
 
-// Top performers: lines by EFF (the NBA's efficiency rating), then points,
-// then item_id. The night's bests: every line with the night's highest value
-// in each of TOP_STATS (when above 0).
-export const TOP_STATS = [["points", "Points"], ["rebounds", "Rebounds"], ["assists", "Assists"],
-                          ["fg3m", "Threes"], ["steals", "Steals"], ["blocks", "Blocks"]];
-export const TOP_LIMIT = 10;
-export const efficiency = (g) => g.points + g.rebounds + g.assists + g.steals + g.blocks
-  - (g.fga - g.fgm) - (g.fta - g.ftm) - g.turnovers;
-export const byEff = (a, b) => b.eff - a.eff || b.points - a.points || cmpStr(a.item_id, b.item_id);
-export function topPerformers(players, limit = TOP_LIMIT) {
-  return [...players].sort(byEff).slice(0, limit);
-}
-export function nightBests(players) {
-  const out = [];
-  for (const [stat, label] of TOP_STATS) {
-    const best = players.reduce((m, g) => Math.max(m, g[stat]), 0);
-    if (best > 0) {
-      const lines = players.filter((g) => g[stat] === best).sort((a, b) => b.eff - a.eff || cmpStr(a.item_id, b.item_id));
-      out.push({ stat, label, value: best, lines });
-    }
-  }
-  return out;
-}
-
 // The one game between two rows of the same item, or null. old = null: a
 // season debut, a line only when `cur` has exactly one game.
 export function gameLine(old, cur) {
@@ -386,7 +362,6 @@ export function gameLine(old, cur) {
   const out = { item_id: cur.item_id, item: cur.item, kind: cur.kind, team: cur.team, position: cur.position,
                 date: cur.date, prev: old ? old.date : null, debut: !old, ...line };
   if (cur.kind === "player") {
-    out.eff = efficiency(line);
     out.tags = MILESTONES.filter(([, test]) => test(line)).map(([tag]) => tag).concat(old ? [] : ["Season debut"]);
   } else {
     out.win = line.points > line.opp;
@@ -431,8 +406,7 @@ export function lastNight(rows, day) {
   }
   players.sort((a, b) => b.points - a.points || cmpStr(a.item_id, b.item_id));
   teams.sort((a, b) => cmpStr(a.item_id, b.item_id));
-  return { day, previous: cmp.previous, players, teams, games: pairGames(teams), multi,
-           top: topPerformers(players), bests: nightBests(players) };
+  return { day, previous: cmp.previous, players, teams, games: pairGames(teams), multi };
 }
 
 // Rows of one item, oldest first.

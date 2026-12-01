@@ -50,3 +50,14 @@ MIN_ITEMS = 10
 # late games can still be on (they end by about 07:00 UTC), and a snapshot
 # taken mid-night would split that night's games across two dates.
 SETTLED_HOUR_UTC = 8
+
+# Box scores (boxscores.py, nights.py). A night is a US date; ESPN's
+# scoreboard takes it as dates=YYYYMMDD. The summary of one game holds its
+# box score.
+ESPN_SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
+ESPN_SCOREBOARD = f"{ESPN_SITE}/scoreboard"
+ESPN_SUMMARY = f"{ESPN_SITE}/summary"
+SEASON_START = "2026-10-20"      # opening night of the 2026-27 regular season
+GAME_SEASON_TYPES = {2, 3, 5}    # regular season, playoffs, play-in (not preseason)
+NIGHTS_PER_RUN = 60              # most missing nights fetched in one run (newest first)
+STALE_DAYS = 3                   # a night this old is saved even with a game not final

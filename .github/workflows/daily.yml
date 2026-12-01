@@ -47,28 +47,43 @@ jobs:
             python -m tracker.fetch
           fi
 
-      - name: 2. Build history.csv from the raw files
-        if: steps.fetch.outputs.fetched == 'true'
-        run: python -m tracker.build
+      # Every run: any night up to last night with no box scores saved yet
+      # (normally just last night, on the first run after 08:00 UTC).
+      - name: 1b. Fetch box scores of the missing nights
+        id: boxes
+        run: python -m tracker.boxscores
+
+      - name: 2. Build history.csv and the nights from the raw files
+        if: steps.fetch.outputs.fetched == 'true' || steps.boxes.outputs.fetched == 'true'
+        run: |
+          python -m tracker.build
+          python -m tracker.nights
 
       - name: 3. Write status.json
-        if: steps.fetch.outputs.fetched == 'true'
+        if: steps.fetch.outputs.fetched == 'true' || steps.boxes.outputs.fetched == 'true'
         run: python -m tracker.status
 
       - name: 4. Open the day's issue and close the previous one
-        if: steps.fetch.outputs.fetched == 'true'
+        if: steps.fetch.outputs.fetched == 'true' || steps.boxes.outputs.fetched == 'true'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m tracker.issue
 
-      - name: 5. Commit raw files, history and status
-        if: steps.fetch.outputs.fetched == 'true'
+      - name: 5. Commit raw files, box scores, history, nights and status
+        if: steps.fetch.outputs.fetched == 'true' || steps.boxes.outputs.fetched == 'true'
+        env:
+          STATS: ${{ steps.fetch.outputs.fetched }}
+          NIGHTS: ${{ steps.boxes.outputs.nights }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data
-          MSG=$(python -c "import json; s = json.load(open('data/status.json')); ok = sum(x['ok'] for x in s['sources']); print(f\"Daily run {s['run_date']}: {ok}/{len(s['sources'])} sources ok, {s['items']} items, +{s['new_today']} new, -{s['gone_today']} gone\")")
+          if [ "$STATS" = "true" ]; then
+            MSG=$(python -c "import json; s = json.load(open('data/status.json')); ok = sum(x['ok'] for x in s['sources']); print(f\"Daily run {s['run_date']}: {ok}/{len(s['sources'])} sources ok, {s['items']} items, +{s['new_today']} new, -{s['gone_today']} gone\")")
+          else
+            MSG="Box scores: $NIGHTS"
+          fi
           git commit -m "$MSG" || { echo "Nothing to commit"; exit 0; }
           for attempt in 1 2 3; do
             git pull --rebase origin main && git push origin HEAD:main && exit 0
@@ -79,7 +94,7 @@ jobs:
       # A push made with GITHUB_TOKEN starts no `push` workflows, but a
       # workflow_dispatch does, so the tests run only when data was committed.
       - name: 6. Run the tests on the new commit
-        if: steps.fetch.outputs.fetched == 'true'
+        if: steps.fetch.outputs.fetched == 'true' || steps.boxes.outputs.fetched == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run tests.yml --ref main

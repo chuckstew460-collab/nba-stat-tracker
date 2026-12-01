@@ -1,6 +1,6 @@
 """Single games rebuilt from two days of season totals (tracker/games.py)."""
 from tracker.build import build_history
-from tracker.games import efficiency, game_line, last_night, night_bests, pair_games, top_performers
+from tracker.games import game_line, last_night, pair_games
 
 D1, D2, D3 = "2026-11-18", "2026-11-19", "2026-11-20"
 
@@ -28,29 +28,6 @@ def test_one_game_between_two_rows_is_the_difference_of_the_totals():
     assert (g["fgm"], g["fga"], g["fg3m"], g["fg3a"], g["ftm"], g["fta"]) == (15, 24, 5, 9, 6, 6)
     assert g["prev"] == D1 and g["date"] == D2 and g["debut"] is False
     assert g["tags"] == ["40-point game"]
-    # EFF: 41 + 9 + 7 + 2 + 1 − (24 − 15) − (6 − 6) − 3
-    assert g["eff"] == efficiency(g) == 48
-
-
-def line(i, eff, points, **stats):
-    return {"item_id": f"player-{i}", "eff": eff, "points": points, "rebounds": 0, "assists": 0, "fg3m": 0,
-            "steals": 0, "blocks": 0, **stats}
-
-
-def test_top_performers_go_by_eff_then_points_then_id():
-    lines = [line(1, 30, 20), line(2, 35, 10), line(3, 30, 25), line(4, 30, 25), line(5, 5, 40)]
-    assert [g["item_id"] for g in top_performers(lines)] == ["player-2", "player-3", "player-4", "player-1", "player-5"]
-    assert len(top_performers([line(i, i, i) for i in range(15)])) == 10
-
-
-def test_night_bests_keep_ties_and_skip_zeros():
-    lines = [line(1, 30, 20, rebounds=12, blocks=2), line(2, 40, 31, rebounds=12), line(3, 10, 31, assists=9)]
-    bests = {b["stat"]: b for b in night_bests(lines)}
-    assert [g["item_id"] for g in bests["points"]["lines"]] == ["player-2", "player-3"]     # tie: higher EFF first
-    assert bests["rebounds"]["value"] == 12 and len(bests["rebounds"]["lines"]) == 2
-    assert bests["assists"]["lines"][0]["item_id"] == "player-3"
-    assert "fg3m" not in bests and "steals" not in bests                                   # nobody had one
-    assert [b["stat"] for b in night_bests(lines)] == ["points", "rebounds", "assists", "blocks"]
 
 
 def test_no_line_without_exactly_one_game():
@@ -114,7 +91,3 @@ def test_last_night_from_the_history(put, data_dir):
     assert night["multi"] == 1                            # player 3 played twice
     assert [(g["winner"]["team"], g["winner"]["points"], g["loser"]["team"], g["loser"]["points"])
             for g in night["games"]] == [("BOS", 112, "NY", 105)]
-    # the debut's line is his (default) season totals, a bigger stat line than player 1's 31 points
-    assert [(g["item_id"], g["eff"] > night["players"][0]["eff"]) for g in night["top"]] == [("player-4", True),
-                                                                                              ("player-1", False)]
-    assert night["bests"][0]["stat"] == "points" and night["bests"][0]["lines"][0]["item_id"] == "player-1"

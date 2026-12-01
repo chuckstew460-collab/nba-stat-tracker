@@ -227,11 +227,8 @@ def python_numbers(rows: list[dict]) -> dict:
         night = last_night(rows, day)
         out["lastNight"] = {
             "players": [[g["item_id"], g["minutes"], g["points"], g["rebounds"], g["assists"], g["steals"], g["blocks"],
-                         g["turnovers"], g["fgm"], g["fga"], g["fg3m"], g["fg3a"], g["ftm"], g["fta"], g["eff"], g["tags"],
-                         g["debut"]]
+                         g["turnovers"], g["fgm"], g["fga"], g["fg3m"], g["fg3a"], g["ftm"], g["fta"], g["tags"], g["debut"]]
                         for g in night["players"]],
-            "top": [g["item_id"] for g in night["top"]],
-            "bests": [[b["stat"], b["value"], [g["item_id"] for g in b["lines"]]] for b in night["bests"]],
             "teams": [[t["item_id"], t["points"], t["opp"], t["win"]] for t in night["teams"]],
             "games": [[g["winner"]["item_id"], g["loser"]["item_id"]] for g in night["games"]],
             "multi": night["multi"],
@@ -342,7 +339,6 @@ def test_site_numbers_match_python_on_a_made_up_history(put, data_dir):
     night = numbers["lastNight"]
     assert len(night["players"]) > 20 and night["multi"] == 10 and len(night["games"]) == 2
     assert any(p[0] == "player-41" and p[-1] is True for p in night["players"])   # the debut
-    assert len(night["top"]) == 10 and len(night["bests"]) >= 4
     assert len(numbers["form"]) > 5 and set(numbers["standings"]) == {"East", "West"}
     assert any(log for i, log in numbers["gameLog"].items() if i.startswith("team-"))
     assert all(d[1] is not None for d in numbers["derived"])                      # true shooting everywhere

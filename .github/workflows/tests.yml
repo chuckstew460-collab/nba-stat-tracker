@@ -21,7 +21,7 @@ jobs:
         run: python -m pytest -v
 
   rebuild:
-    name: history.csv rebuilds from the raw files
+    name: history.csv and the nights rebuild from the raw files
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -30,7 +30,9 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Rebuild and compare with the committed file
+      - name: Rebuild and compare with the committed files
         run: |
           python -m tracker.build
-          git diff --exit-code --stat -- data/history.csv
+          python -m tracker.nights
+          git diff --exit-code --stat -- data/history.csv data/nights.json data/nights
+          test -z "$(git status --porcelain -- data/nights)"
