@@ -3,12 +3,9 @@ name: Tests
 on:
   push:
   pull_request:
+  # Commits made by the daily pipeline do not trigger `push` workflows, so
+  # the pipeline starts this one (workflow_dispatch) after it commits data.
   workflow_dispatch:
-  # Commits made by the daily pipeline do not trigger `push` workflows,
-  # so the tests also run after every pipeline run.
-  workflow_run:
-    workflows: ["Daily pipeline"]
-    types: [completed]
 
 jobs:
   pytest:

@@ -17,8 +17,8 @@ A second run on the same date replaces that date's raw files and run log, so
 each date counts once.
 
 Scheduled runs (--scheduled). GitHub starts scheduled workflows late, often
-by hours, so the workflow has several schedule slots and the first complete
-run of the UTC day wins:
+by hours, and sometimes drops them, so the workflow runs every hour and the
+first complete run of the UTC day wins:
   - before SETTLED_HOUR_UTC (08:00 UTC) nothing is fetched: the previous
     night's late games can still be on;
   - a day whose run log already has every source ok is left alone, so a later

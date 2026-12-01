@@ -2,20 +2,20 @@ name: Daily pipeline
 
 on:
   schedule:
-    # NBA games finish by about 07:00 UTC. GitHub starts scheduled runs late,
-    # often by hours, so there are several slots: the first run of the UTC day
-    # that gets every source wins, and later slots fetch only what the day
-    # still lacks (or nothing). See "Scheduled runs" in tracker/fetch.py.
-    - cron: "17 8 * * *"
-    - cron: "17 10 * * *"
-    - cron: "23 12 * * *"
-    - cron: "41 14 * * *"
-    - cron: "41 17 * * *"
+    # Every hour. NBA games finish by about 07:00 UTC. GitHub starts this
+    # repo's scheduled runs late, by 6 to 11 hours, and sometimes drops them,
+    # so a few fixed times a day can leave the site without an update until
+    # the afternoon. With a run every hour, the first one that starts after
+    # 08:00 UTC fetches the day; every other run finds nothing to do and stops
+    # after the fetch step (well under a minute). See "Scheduled runs" in
+    # tracker/fetch.py.
+    - cron: "17 * * * *"
   workflow_dispatch:        # "Run workflow" button: always fetches every source
 
 permissions:
   contents: write   # commit the data
   issues: write     # open the day's issue, close the previous one
+  actions: write    # start the Tests workflow on the new commit
 
 concurrency:
   group: daily-pipeline
@@ -75,3 +75,11 @@ jobs:
             sleep 10
           done
           exit 1
+
+      # A push made with GITHUB_TOKEN starts no `push` workflows, but a
+      # workflow_dispatch does, so the tests run only when data was committed.
+      - name: 6. Run the tests on the new commit
+        if: steps.fetch.outputs.fetched == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run tests.yml --ref main

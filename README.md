@@ -217,11 +217,12 @@ team's wins on pace are its win % × 82.
 
 ## Pipeline
 
-`.github/workflows/daily.yml` has **five schedule slots** (08:17, 10:17, 12:23,
-14:41 and 17:41 UTC). NBA games finish by about 07:00 UTC. GitHub starts
-scheduled runs late, often by hours, so the first run of the UTC day that gets
-every source wins, and the others mostly do nothing. A scheduled run
-(`python -m tracker.fetch --scheduled`):
+`.github/workflows/daily.yml` runs **every hour** (at :17). NBA games finish
+by about 07:00 UTC. GitHub starts this repo's scheduled runs 6 to 11 hours late
+and sometimes drops them, so a few fixed times a day can leave the site without
+an update until the afternoon. With hourly runs, the first one that starts
+after 08:00 UTC gets the day; the others find nothing to do and stop after the
+fetch step. A scheduled run (`python -m tracker.fetch --scheduled`):
 
 - fetches nothing before **08:00 UTC**, when the previous night's games may still be on;
 - leaves alone a day whose run log already has every source ok, so a run that
@@ -262,7 +263,7 @@ fills each team row's standings columns from that day's `espn_standings` file,
 and writes the rows sorted by date, then `item_id`. It reads nothing else, so
 running it again writes the same file byte for byte, and a change to a
 conversion rule reaches every day of the history. The Tests workflow
-rebuilds the file on every push and after every pipeline run, and fails if it
+rebuilds the file on every push and after every pipeline run that commits data, and fails if it
 differs from the committed one.
 
 ### Running it yourself
@@ -323,7 +324,7 @@ in the browser. Every player and team name links to its profile page.
 
   `tests/test_site_numbers.py` runs the site's own `assets/js/stats.js` under
   Node on `data/history.csv` and checks every number against the same
-  calculation done in Python, on every push and after every pipeline run.
+  calculation done in Python, on every push and after every pipeline run that commits data.
 
 **Headshots and logos** load from ESPN's image server
 (`a.espncdn.com/combiner/i`, resized there to about 30 KB a headshot). A
@@ -371,7 +372,7 @@ cache, newest 400.
 | `scripts/site_numbers.mjs` | prints every number the site computes from a history file, as JSON |
 | `scripts/make_icons.py` | draws the app icons |
 | `.github/workflows/daily.yml` | the daily pipeline on a schedule (and a manual "Run workflow" button) |
-| `.github/workflows/tests.yml` | pytest on every push and after every pipeline run, plus the history rebuild check |
+| `.github/workflows/tests.yml` | pytest on every push and after every pipeline run that commits data, plus the history rebuild check |
 | `index.html`, `browse.html`, `profile.html`, `compare.html`, `trends.html` | the five pages |
 | `assets/js/common.js` | nav bar, theme, holiday decorations (snow, lights, trees, Santa hats, countdown), data loading, CSV parsing, formatting, headshots and logos, the shortlist, service worker registration |
 | `assets/js/stats.js` | every calculation the pages make (the same rules as `moves.py` and `games.py`), and the derived stats |
