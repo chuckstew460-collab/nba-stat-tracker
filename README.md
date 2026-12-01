@@ -6,26 +6,28 @@
 **Live site:** https://chuckstew460-collab.github.io/nba-stat-tracker/
 
 Every day, on its own, this tool downloads the season stats of every NBA player
-and team from ESPN. It adds them to a history with one row per item per day,
-opens a GitHub Issue with the biggest moves, and publishes a website. The site
-shows the league leaders (points, rebounds, assists, steals, blocks, field goal %,
-3-point % and free throw %), lets you browse and star players, and reports trends
-across the history.
+and team, and the standings, from ESPN. It adds them to a history with one row
+per item per day, opens a GitHub Issue with last night's games and the biggest
+moves, and publishes a website. The site rebuilds last night's box scores from
+the change in season totals, shows the league leaders, who's hot and cold, the
+standings, a page for every player and team, a head-to-head comparison, and
+trends across the history, in a holiday look from Nov 20 to Jan 6.
 
 Unofficial fan project; not affiliated with the NBA or ESPN.
 
 ## Items and sources
 
 **Items** are every NBA player who has played in the current regular season
-(about 470 in mid-November, more as players make their debuts) plus all 30 teams.
+(about 480 by late November, more as players make their debuts) plus all 30 teams.
 The source updates their numbers after every game night.
 
 | Source | URL | Format | Items | What is kept |
 |---|---|---|---|---|
-| `espn_players` | `https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byathlete?region=us&lang=en&contentorigin=espn&isqualified=false&limit=1000&page=1` | JSON | every player with a game this season | The raw answer is saved whole. The build keeps each player's ID, name, team, position and the 19 stats in the columns below. It drops the rest: headshots, links, ranks, fouls, technicals and ejections. |
-| `espn_teams` | `https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byteam?region=us&lang=en&contentorigin=espn&limit=50` | JSON | the 30 teams | The raw answer is saved whole. The build keeps the team's own per-game averages and season totals. It drops the opponents' split, the differentials, logos and ranks. |
+| `espn_players` | `https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byathlete?region=us&lang=en&contentorigin=espn&isqualified=false&limit=1000&page=1` | JSON | every player with a game this season | The raw answer is saved whole. The build keeps each player's ID, name, team, position, per-game averages and season totals (the player columns below). It drops the rest: headshots, links, ranks, fouls, technicals and ejections. |
+| `espn_teams` | `https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byteam?region=us&lang=en&contentorigin=espn&limit=50` | JSON | the 30 teams | The raw answer is saved whole. The build keeps the team's own per-game averages and season totals, and from the opponents' split what the team allowed (the `opp_*` columns). It drops the differentials, logos and ranks. |
+| `espn_standings` | `https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?region=us&lang=en&contentorigin=espn` | JSON | the 30 teams | The raw answer is saved whole. The build keeps each team's conference, wins, losses, playoff seed, games behind and streak, and **adds them to that team's `espn_teams` row** for the day (it makes no rows of its own). It drops home/road splits, records against divisions and conferences, and logos. Started 2026-11-30; earlier days have empty standings columns. |
 
-Both are public endpoints that answer a plain GET with no login or key. Each
+All three are public endpoints that answer a plain GET with no login or key. Each
 source is **one request a day**. `isqualified=false` makes ESPN list every
 player, not just those meeting its leaderboard minimums. `limit=1000` puts the
 whole league on one page; the converter refuses an answer that says there is a
@@ -50,7 +52,7 @@ does not report for an item on a day is left empty.
 | `date` | UTC date of the run that fetched the row | `YYYY-MM-DD` |
 | `item_id` | the item's key (see above) | text |
 | `item` | player name, or team name (for example `Los Angeles Lakers`) | text |
-| `source` | the source the row came from: `espn_players` or `espn_teams` | text |
+| `source` | the source the row came from: `espn_players` or `espn_teams` (standings fill team rows but are never a row's source) | text |
 | `kind` | `player` or `team` | text |
 | `team` | the player's team, or the team itself, as ESPN's abbreviation (`LAL`, `NY`, `UTAH`, …) | text |
 | `position` | player position: `G`, `F` or `C` (empty for teams) | text |
@@ -73,6 +75,28 @@ does not report for an item on a day is left empty.
 | `fta` | free throws attempted this season | count |
 | `double_doubles` | double-doubles this season (empty for teams) | count |
 | `triple_doubles` | triple-doubles this season (empty for teams) | count |
+| `minutes_total` | minutes played this season (empty for teams) | minutes |
+| `points_total` | points this season | count |
+| `rebounds_total` | rebounds this season | count |
+| `assists_total` | assists this season | count |
+| `steals_total` | steals this season | count |
+| `blocks_total` | blocks this season | count |
+| `turnovers_total` | turnovers this season | count |
+| `oreb` | offensive rebounds this season (teams only) | count |
+| `opp_points` | points allowed per game (teams only) | points per game |
+| `opp_points_total` | points allowed this season (teams only) | count |
+| `opp_fgm`, `opp_fga` | field goals made / attempted by the team's opponents this season (teams only) | count |
+| `opp_fg3m`, `opp_fg3a` | 3-pointers made / attempted by its opponents (teams only) | count |
+| `opp_fta` | free throws attempted by its opponents (teams only) | count |
+| `opp_oreb`, `opp_turnovers` | its opponents' offensive rebounds and turnovers (teams only) | count |
+| `conference` | `East` or `West` (teams only, from `espn_standings`) | text |
+| `wins`, `losses` | the team's record (teams only, from `espn_standings`) | games |
+| `seed` | place in its conference, 1–15 (teams only, from `espn_standings`) | rank |
+| `games_behind` | games behind the conference leader; 0 for the leader (teams only, from `espn_standings`) | games |
+| `streak` | current streak: `3` is three straight wins, `-2` two straight losses (teams only, from `espn_standings`) | games |
+
+The season totals are what make single games visible (see "Box scores" below):
+between two days, the difference of a player's totals is what he did in between.
 
 Per-game averages and percentages are written with one decimal place, the
 precision ESPN shows. Counts are whole numbers. ESPN reports a percentage of
@@ -113,11 +137,13 @@ with **fewer than 5 games** played now, because one game swings a short average
 too much, and moves of 0. Moves are ranked by size (absolute value), largest
 first, with ties broken by `item_id`.
 
-**The daily issue** is titled with the run date. It lists the **15 largest
-moves** with the old and new points per game and the games played on each date.
-It also lists every item that appeared or disappeared, each source's status, and
-the current leader in each category. It is opened every day, even with no
-changes, and the previous day's issue is closed.
+**The daily issue** is titled with the run date. It starts with **last night**:
+the final scores (closest first), every milestone and the top 10 scoring box
+scores (see "Box scores" below). Then the **15 largest moves** with the old and
+new points per game and the games played on each date. It also lists every item
+that appeared or disappeared, each source's status, and the current leader in
+each category. It is opened every day, even with no changes, and the previous
+day's issue is closed.
 
 The Today page's "biggest moves" table uses the same rule. It can switch to any
 other stat, or to players or teams only.
@@ -140,17 +166,78 @@ Leaders follow the NBA's qualification rules, prorated to the games played so fa
 A team's games come from its `espn_teams` row. On a day without one, they come
 from the most games any of its players has played.
 
+## Box scores, form and the other derived numbers
+
+Every rule here is in `assets/js/stats.js` (the site) and, for box scores,
+`tracker/games.py` (the issue); `tests/test_site_numbers.py` checks the two agree.
+
+**Box scores ("Last night", game logs).** Between an item's row on a day and
+its row at the previous run, if its games played went up by **exactly one**, the
+difference of every season total is that one game: minutes, points, rebounds,
+assists, steals, blocks, turnovers and the shooting counts. If games went up by
+two or more (a missed run), the games can't be told apart and no line is made;
+the page and issue say how many players that hit. A player who first appears with
+exactly 1 game gets a line from his totals alone (a season debut). A game log
+only covers games since tracking began (2026-11-18).
+
+**Milestones** on a line: 50-point game, 40-point game, triple-double (10+ in
+three of points, rebounds, assists, steals, blocks), 20+ rebounds, 15+ assists,
+8+ threes, 5+ blocks, 5+ steals.
+
+**Final scores.** A team's line is the points it scored and allowed in the game.
+Two teams whose lines mirror each other (A scored what B allowed, and B what A
+allowed) played each other; the pairing is kept only when it is the only one
+possible. Home and away aren't known.
+
+**Recent form ("Who's hot").** For a player averaging 20+ minutes: the base is
+his latest earlier row with at most (games now − 5) games. Recent = (totals now −
+totals at the base) ÷ the games in between (usually 5); before = totals at the
+base ÷ games at the base, which must be at least 5. Hot and cold rank recent
+points per game minus before.
+
+**Derived stats**, from each row's season totals:
+
+| Stat | Formula |
+|---|---|
+| True shooting % | 100 × points ÷ (2 × (FGA + 0.44 × FTA)) |
+| Effective FG % | 100 × (FGM + 0.5 × 3PM) ÷ FGA |
+| Share of shots that are threes, FT rate | 100 × 3PA ÷ FGA, 100 × FTA ÷ FGA |
+| Assists per turnover | assists ÷ turnovers |
+| Per 36 minutes (players) | 36 × total ÷ minutes |
+| Possessions (teams) | ½ × ((FGA + 0.44 × FTA − OREB + TOV) + the same for its opponents) |
+| Offensive / defensive rating | 100 × points scored / allowed ÷ possessions |
+| Net rating, pace, margin | ORTG − DRTG; possessions ÷ games; (points − points allowed) ÷ games |
+| Win % | W ÷ (W + L) |
+
+**Percentiles** (player pages, Compare) are among *rotation players*: half their
+team's games or more and 15+ minutes a game (by position on player pages, the
+whole league on Compare). A player's percentile is the share of that group below
+him, ties counting half. **On pace** is a season total ÷ team games × 82; a
+team's wins on pace are its win % × 82.
+
 ## Pipeline
 
-`.github/workflows/daily.yml` runs the program every day at **11:23 UTC**. NBA
-games finish by about 07:00 UTC, so the stats have settled by then. A backup run
-at **17:41 UTC** covers a dropped or late scheduled run. Each run:
+`.github/workflows/daily.yml` has **five schedule slots** (08:17, 10:17, 12:23,
+14:41 and 17:41 UTC). NBA games finish by about 07:00 UTC. GitHub starts
+scheduled runs late, often by hours, so the first run of the UTC day that gets
+every source wins, and the others mostly do nothing. A scheduled run
+(`python -m tracker.fetch --scheduled`):
 
-1. **Fetch** (`python -m tracker.fetch`): calls every source and saves its
+- fetches nothing before **08:00 UTC**, when the previous night's games may still be on;
+- leaves alone a day whose run log already has every source ok, so a run that
+  starts after the next night's games tip off never replaces a clean snapshot;
+- replaces the whole day when that day's run started before 08:00 UTC (a manual
+  run, or one GitHub started very late), since it was taken mid-night;
+- otherwise fetches only the sources the day still lacks, keeping the rest.
+
+The "Run workflow" button (a manual run) always fetches every source. Each run:
+
+1. **Fetch** (`python -m tracker.fetch`): calls the sources and saves each
    answer to `data/raw/<date>/<source>.json.gz`. An answer must convert to at
    least 10 items to count. A source that fails (an HTTP error, a timeout, an
    HTML page, an empty or cut-off list) writes no raw file that day. The run
-   carries on, and the failure is recorded in `data/runs/<date>.json`.
+   carries on, and the failure is recorded in `data/runs/<date>.json`. When it
+   fetched nothing, steps 2–5 are skipped.
 2. **Build** (`python -m tracker.build`): rebuilds `data/history.csv` from the
    raw files alone (see below).
 3. **Status** (`python -m tracker.status`): writes `data/status.json`.
@@ -159,9 +246,9 @@ at **17:41 UTC** covers a dropped or late scheduled run. Each run:
 5. **Commit**: commits `data/` (raw files, run log, history, status) to `main`.
 
 A run that finishes and commits counts as successful, even when a source
-failed. A **second run on the same UTC day** replaces that day's raw files and
-run log, rebuilds the history and updates that day's issue, so each day counts
-once.
+failed. A **manual second run on the same UTC day** replaces that day's raw
+files and run log, rebuilds the history and updates that day's issue, so each
+day counts once.
 
 ### Building the history from the raw files
 
@@ -170,8 +257,9 @@ python -m tracker.build
 ```
 
 The build reads every raw file, date folder by date folder and source by
-source. It converts each one to the common columns (`tracker/convert.py`) and
-writes the rows sorted by date, then `item_id`. It reads nothing else, so
+source. It converts each one to the common columns (`tracker/convert.py`),
+fills each team row's standings columns from that day's `espn_standings` file,
+and writes the rows sorted by date, then `item_id`. It reads nothing else, so
 running it again writes the same file byte for byte, and a change to a
 conversion rule reaches every day of the history. The Tests workflow
 rebuilds the file on every push and after every pipeline run, and fails if it
@@ -186,30 +274,43 @@ python -m tracker.run                  # fetch + build + status for today's UTC 
 python -m tracker.run --skip-fetch     # rebuild history and status from the raw files only
 python -m tracker.issue --dry-run      # print the day's issue instead of posting it
 python -m tracker.fetch --only espn_teams   # re-fetch one source, keep the rest of the day
+python -m tracker.fetch --scheduled    # what a scheduled run does (may fetch nothing)
 python -m pytest                       # the test suite
 ```
 
 ## Site
 
-Three pages share one navigation bar, one font pair (Barlow Condensed and
+Five pages share one navigation bar, one font pair (Barlow Condensed and
 Barlow) and one set of colors, with light and dark themes. Each page loads
-`data/status.json` and `data/history.csv` and does every calculation in the
-browser.
+`data/history.csv` (Today also `data/status.json`) and does every calculation
+in the browser. Every player and team name links to its profile page.
 
-- **Today** (`index.html`) shows the time of the last run, the status of each
-  source, and the counts from the status file. It has the eight leader boards
-  with each leader's change since the previous run, and the biggest moves (any
-  stat, all items or players or teams). It also lists items that appeared or
-  disappeared, and the latest values of every player and team with their change
-  since the previous run.
-- **Browse** (`browse.html`) shows the latest values of every item. It has
-  filters for kind, team, position, minimum games and shortlist only, plus a
-  name search. Every numeric column sorts up and down, by its header or by the
-  sort controls. A star saves an item to a shortlist kept in the browser's
-  `localStorage`, which survives a reload.
+- **Today** (`index.html`): **last night** (final scores, the top 6 scoring
+  games as cards, every milestone, and every box score in a table), the eight
+  **leader boards** with each leader's headshot and change since the previous
+  run, **who's hot and cold** (last 5 games vs before), the **standings** by
+  conference with the playoff and play-in lines, the **biggest moves** (any stat,
+  all items or players or teams), **today's run** (counts and each source's
+  status), items that appeared or disappeared, and every player and team's
+  latest values with their change.
+- **Browse** (`browse.html`): the latest values of every item. Players add true
+  shooting, effective FG%, shot mix, assists per turnover and per-36 numbers;
+  teams add the record, points allowed, margin and ratings. Filters for kind,
+  team, position, minimum games and shortlist only, plus a name search. Every
+  column sorts up and down. A star saves an item to a shortlist kept in the
+  browser's `localStorage`.
+- **Profile** (`profile.html?id=<item_id>`): a player's season line, on-pace
+  totals, percentiles among rotation players at his position, his last 5 games
+  against before, and every tracked game (a chart and a table with milestones).
+  A team's record, ratings with league ranks, every tracked result with the
+  opponent, and its roster.
+- **Compare** (`compare.html?a=<item_id>&b=<item_id>`): two players or two
+  teams side by side on every stat, the better one in bold; for players, league
+  percentiles and their recent games too.
 - **Trends** (`trends.html`) is a report on the history. An explorer charts any
-  numeric column over the days for up to 8 chosen items (your shortlist, or the
-  current top 5). Five findings follow, each with a heading that states it, a
+  stat over the days for up to 8 chosen items (your shortlist, or the current
+  top 5). A **replay** animates the top 10 scorers day by day (play, or drag the
+  slider). Seven findings follow, each with a heading that states it, a
   paragraph with the numbers and how they are computed, a chart, and a table of
   the numbers:
   1. the scoring race: each day's qualified points leader, and the top 5 over time
@@ -217,52 +318,69 @@ browser.
   3. the day with the biggest one-day move under the move rule
   4. league 3-point shooting: sum of threes made ÷ sum of attempts over the team rows, by day
   5. team scoring: every team's points per game on the latest day
+  6. volume vs efficiency: points per game against true shooting for qualified players
+  7. team offense vs defense: offensive against defensive rating, each team shown by its logo
 
   `tests/test_site_numbers.py` runs the site's own `assets/js/stats.js` under
   Node on `data/history.csv` and checks every number against the same
-  calculation done in Python. So the Trends page is checked against the history
-  file on every push and after every pipeline run.
+  calculation done in Python, on every push and after every pipeline run.
+
+**Headshots and logos** load from ESPN's image server
+(`a.espncdn.com/combiner/i`, resized there to about 30 KB a headshot). A
+missing one falls back to initials or the team abbreviation.
+
+**Holiday decorations.** From Nov 20 to Jan 6 the site wears a Christmas look:
+falling snow behind the cards, string lights under the nav bar, a decorated tree
+(with basketball ornaments) and a countdown to the NBA's Christmas Day games on
+Today, a treeline above the footer, and Santa hats on last night's top 3 scorers,
+each category leader and the hottest player. The snowflake button in the nav
+turns it on or off, and the choice is saved in the browser. Chart colors and the
+good/bad arrows stay the same either way, and the snow and twinkling stop for
+people who ask their system for reduced motion.
 
 **Installable and offline.** `manifest.webmanifest` and the service worker
 `sw.js` make the site installable as an app; Chrome and Edge show an
 "Install app" button. Online, every page and data file comes from the network,
 and a copy is kept. Offline, the kept copies are served, so the site still opens
-and shows the last data it loaded.
+and shows the last data it loaded. Headshots and logos are kept in a separate
+cache, newest 400.
 
 ## Every file
 
 | File | What it does |
 |---|---|
-| `tracker/config.py` | the two sources (URL, query, format), paths, the repository and site URLs, the 10-item minimum |
-| `tracker/fetch.py` | step 1: calls each source, saves raw files, records every result in the run log |
-| `tracker/convert.py` | one converter per source: raw bytes → rows with the common columns; the column list |
-| `tracker/build.py` | step 2: builds `data/history.csv` from the raw files; reads it back |
+| `tracker/config.py` | the three sources (URL, query, format), paths, the repository and site URLs, the 10-item minimum, the 08:00 UTC settle hour |
+| `tracker/fetch.py` | step 1: calls each source, saves raw files, records every result in the run log; the scheduled-run rules |
+| `tracker/convert.py` | one converter per source: raw bytes → rows with the common columns; the column list; which source merges into which |
+| `tracker/build.py` | step 2: builds `data/history.csv` from the raw files (standings merged into team rows); reads it back |
 | `tracker/moves.py` | previous run per source, appeared/gone items, the move rule, leader qualification |
+| `tracker/games.py` | single games from the change in season totals, milestones, final scores paired by mirrored lines |
 | `tracker/status.py` | step 3: writes `data/status.json` |
 | `tracker/issue.py` | step 4: renders the daily issue; opens/updates it and closes the previous one |
 | `tracker/run.py` | runs steps 1–4 in one command |
 | `tests/conftest.py` | helpers that write small ESPN-shaped raw files into a temp folder |
-| `tests/fixtures/espn_players.json`, `espn_teams.json` | trimmed real ESPN answers used by the conversion tests |
+| `tests/fixtures/espn_players.json`, `espn_teams.json`, `espn_standings.json` | trimmed real ESPN answers used by the conversion tests |
 | `tests/fixtures/make_fixtures.py` | how those fixtures were cut from a real day of raw files |
-| `tests/test_convert.py` | each source converts to the common columns, values and empty cells |
+| `tests/test_convert.py` | each source converts to the common columns, values and empty cells, own and opponent splits |
 | `tests/test_moves.py` | the move rule, previous run per source, appeared/gone, leader minimums |
-| `tests/test_history.py` | history logic: one row per item per day, sorting, failed sources, rebuilds, a second run on the same day |
-| `tests/test_fetch.py` | a failing source never stops the run, raw files are byte-exact, retries |
+| `tests/test_games.py` | single games, debuts, milestones, paired final scores, last night from a history |
+| `tests/test_history.py` | history logic: one row per item per day, sorting, failed sources, the standings merge, rebuilds, a second run on the same day |
+| `tests/test_fetch.py` | a failing source never stops the run, raw files are byte-exact, retries, the scheduled-run rules |
 | `tests/test_status_issue.py` | status keys and counts, the issue body, opening/updating/closing issues |
 | `tests/test_site_numbers.py` | the site's numbers (run under Node) match Python's on `history.csv` |
 | `scripts/site_numbers.mjs` | prints every number the site computes from a history file, as JSON |
 | `scripts/make_icons.py` | draws the app icons |
 | `.github/workflows/daily.yml` | the daily pipeline on a schedule (and a manual "Run workflow" button) |
 | `.github/workflows/tests.yml` | pytest on every push and after every pipeline run, plus the history rebuild check |
-| `index.html`, `browse.html`, `trends.html` | the three pages (Today, Browse, Trends) |
-| `assets/js/common.js` | nav bar, theme, data loading, CSV parsing, formatting, the shortlist, service worker registration |
-| `assets/js/stats.js` | every calculation the pages make (the same rules as `moves.py`) |
-| `assets/js/charts.js` | the SVG line, bar and column charts, tooltips and table views |
-| `assets/js/today.js`, `browse.js`, `trends.js` | one script per page |
-| `assets/css/site.css` | the shared styles, light and dark |
+| `index.html`, `browse.html`, `profile.html`, `compare.html`, `trends.html` | the five pages |
+| `assets/js/common.js` | nav bar, theme, holiday decorations (snow, lights, trees, Santa hats, countdown), data loading, CSV parsing, formatting, headshots and logos, the shortlist, service worker registration |
+| `assets/js/stats.js` | every calculation the pages make (the same rules as `moves.py` and `games.py`), and the derived stats |
+| `assets/js/charts.js` | the SVG line, bar, column and scatter charts, the scoring-race replay, percentile and head-to-head bars, tooltips and table views |
+| `assets/js/today.js`, `browse.js`, `profile.js`, `compare.js`, `trends.js` | one script per page |
+| `assets/css/site.css` | the shared styles, light and dark, and the holiday look |
 | `assets/icons/*` | app icons and favicon |
 | `manifest.webmanifest` | web app manifest (name, icons, colors) |
-| `sw.js` | service worker: network first, cached copy when offline |
+| `sw.js` | service worker: network first, cached copy when offline; headshots and logos cache first |
 | `data/history.csv` | the history (one row per item per day) |
 | `data/status.json` | the latest run |
 | `data/raw/<date>/<source>.json.gz` | what each source returned that day, gzip-compressed |
