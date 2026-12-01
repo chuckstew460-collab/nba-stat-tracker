@@ -1,5 +1,5 @@
 {
-  "run_time": "2026-12-01T15:25:36Z",
+  "run_time": "2026-12-01T15:28:30Z",
   "date": "2026-12-01",
   "sources": [
     {
@@ -8,9 +8,9 @@
       "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byathlete",
       "ok": true,
       "count": 484,
-      "bytes": 6302141,
+      "bytes": 6302145,
       "error": "",
-      "seconds": 0.4
+      "seconds": 0.5
     },
     {
       "name": "espn_teams",
@@ -20,7 +20,7 @@
       "count": 30,
       "bytes": 271468,
       "error": "",
-      "seconds": 0.3
+      "seconds": 0.1
     },
     {
       "name": "espn_standings",
