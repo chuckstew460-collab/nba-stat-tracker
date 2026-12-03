@@ -1,16 +1,16 @@
 {
-  "run_time": "2026-12-02T13:55:20Z",
-  "run_date": "2026-12-02",
+  "run_time": "2026-12-03T16:37:35Z",
+  "run_date": "2026-12-03",
   "first_run_date": "2026-11-18",
-  "days_with_success": 14,
-  "items": 515,
-  "new_today": 1,
+  "days_with_success": 15,
+  "items": 518,
+  "new_today": 3,
   "gone_today": 0,
   "sources": [
     {
       "name": "espn_players",
       "ok": true,
-      "count": 485,
+      "count": 488,
       "format": "json",
       "error": ""
     },
@@ -30,14 +30,26 @@
     }
   ],
   "previous": {
-    "espn_players": "2026-12-01",
-    "espn_teams": "2026-12-01"
+    "espn_players": "2026-12-02",
+    "espn_teams": "2026-12-02"
   },
   "new_items": [
     {
-      "item_id": "player-4432174",
-      "item": "Cam Thomas",
-      "team": "UTAH",
+      "item_id": "player-4397140",
+      "item": "Kevin Porter Jr.",
+      "team": "ORL",
+      "source": "espn_players"
+    },
+    {
+      "item_id": "player-4432586",
+      "item": "Nate Bittle",
+      "team": "TOR",
+      "source": "espn_players"
+    },
+    {
+      "item_id": "player-4898371",
+      "item": "Maxime Raynaud",
+      "team": "SAC",
       "source": "espn_players"
     }
   ],
