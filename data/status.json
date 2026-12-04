@@ -1,10 +1,10 @@
 {
-  "run_time": "2026-12-03T16:37:35Z",
-  "run_date": "2026-12-03",
+  "run_time": "2026-12-04T09:11:07Z",
+  "run_date": "2026-12-04",
   "first_run_date": "2026-11-18",
-  "days_with_success": 15,
+  "days_with_success": 16,
   "items": 518,
-  "new_today": 3,
+  "new_today": 0,
   "gone_today": 0,
   "sources": [
     {
@@ -30,28 +30,9 @@
     }
   ],
   "previous": {
-    "espn_players": "2026-12-02",
-    "espn_teams": "2026-12-02"
+    "espn_players": "2026-12-03",
+    "espn_teams": "2026-12-03"
   },
-  "new_items": [
-    {
-      "item_id": "player-4397140",
-      "item": "Kevin Porter Jr.",
-      "team": "ORL",
-      "source": "espn_players"
-    },
-    {
-      "item_id": "player-4432586",
-      "item": "Nate Bittle",
-      "team": "TOR",
-      "source": "espn_players"
-    },
-    {
-      "item_id": "player-4898371",
-      "item": "Maxime Raynaud",
-      "team": "SAC",
-      "source": "espn_players"
-    }
-  ],
+  "new_items": [],
   "gone_items": []
 }
