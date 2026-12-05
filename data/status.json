@@ -1,16 +1,16 @@
 {
-  "run_time": "2026-12-04T09:11:07Z",
-  "run_date": "2026-12-04",
+  "run_time": "2026-12-05T09:07:53Z",
+  "run_date": "2026-12-05",
   "first_run_date": "2026-11-18",
-  "days_with_success": 16,
-  "items": 518,
-  "new_today": 0,
+  "days_with_success": 17,
+  "items": 520,
+  "new_today": 2,
   "gone_today": 0,
   "sources": [
     {
       "name": "espn_players",
       "ok": true,
-      "count": 488,
+      "count": 490,
       "format": "json",
       "error": ""
     },
@@ -30,9 +30,22 @@
     }
   ],
   "previous": {
-    "espn_players": "2026-12-03",
-    "espn_teams": "2026-12-03"
+    "espn_players": "2026-12-04",
+    "espn_teams": "2026-12-04"
   },
-  "new_items": [],
+  "new_items": [
+    {
+      "item_id": "player-4702099",
+      "item": "Zack Austin",
+      "team": "CLE",
+      "source": "espn_players"
+    },
+    {
+      "item_id": "player-4997530",
+      "item": "Khalifa Diop",
+      "team": "CLE",
+      "source": "espn_players"
+    }
+  ],
   "gone_items": []
 }
