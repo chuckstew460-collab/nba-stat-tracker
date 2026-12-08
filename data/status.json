@@ -1,16 +1,16 @@
 {
-  "run_time": "2026-12-07T08:18:24Z",
-  "run_date": "2026-12-07",
+  "run_time": "2026-12-08T08:14:32Z",
+  "run_date": "2026-12-08",
   "first_run_date": "2026-11-18",
-  "days_with_success": 19,
-  "items": 520,
-  "new_today": 0,
+  "days_with_success": 20,
+  "items": 521,
+  "new_today": 1,
   "gone_today": 0,
   "sources": [
     {
       "name": "espn_players",
       "ok": true,
-      "count": 490,
+      "count": 491,
       "format": "json",
       "error": ""
     },
@@ -30,9 +30,16 @@
     }
   ],
   "previous": {
-    "espn_players": "2026-12-06",
-    "espn_teams": "2026-12-06"
+    "espn_players": "2026-12-07",
+    "espn_teams": "2026-12-07"
   },
-  "new_items": [],
+  "new_items": [
+    {
+      "item_id": "player-5106261",
+      "item": "Ernest Udeh Jr.",
+      "team": "CLE",
+      "source": "espn_players"
+    }
+  ],
   "gone_items": []
 }
