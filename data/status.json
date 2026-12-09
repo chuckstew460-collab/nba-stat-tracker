@@ -1,16 +1,16 @@
 {
-  "run_time": "2026-12-08T08:14:32Z",
-  "run_date": "2026-12-08",
+  "run_time": "2026-12-09T21:05:06Z",
+  "run_date": "2026-12-09",
   "first_run_date": "2026-11-18",
-  "days_with_success": 20,
-  "items": 521,
+  "days_with_success": 21,
+  "items": 522,
   "new_today": 1,
   "gone_today": 0,
   "sources": [
     {
       "name": "espn_players",
       "ok": true,
-      "count": 491,
+      "count": 492,
       "format": "json",
       "error": ""
     },
@@ -30,14 +30,14 @@
     }
   ],
   "previous": {
-    "espn_players": "2026-12-07",
-    "espn_teams": "2026-12-07"
+    "espn_players": "2026-12-08",
+    "espn_teams": "2026-12-08"
   },
   "new_items": [
     {
-      "item_id": "player-5106261",
-      "item": "Ernest Udeh Jr.",
-      "team": "CLE",
+      "item_id": "player-5105626",
+      "item": "Tyler Bilodeau",
+      "team": "BKN",
       "source": "espn_players"
     }
   ],
