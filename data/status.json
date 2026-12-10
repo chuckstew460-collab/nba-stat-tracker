@@ -1,10 +1,10 @@
 {
-  "run_time": "2026-12-09T21:05:06Z",
-  "run_date": "2026-12-09",
+  "run_time": "2026-12-10T09:41:57Z",
+  "run_date": "2026-12-10",
   "first_run_date": "2026-11-18",
-  "days_with_success": 21,
+  "days_with_success": 22,
   "items": 522,
-  "new_today": 1,
+  "new_today": 0,
   "gone_today": 0,
   "sources": [
     {
@@ -30,16 +30,9 @@
     }
   ],
   "previous": {
-    "espn_players": "2026-12-08",
-    "espn_teams": "2026-12-08"
+    "espn_players": "2026-12-09",
+    "espn_teams": "2026-12-09"
   },
-  "new_items": [
-    {
-      "item_id": "player-5105626",
-      "item": "Tyler Bilodeau",
-      "team": "BKN",
-      "source": "espn_players"
-    }
-  ],
+  "new_items": [],
   "gone_items": []
 }
