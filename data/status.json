@@ -1,8 +1,8 @@
 {
-  "run_time": "2026-12-11T20:56:27Z",
-  "run_date": "2026-12-11",
+  "run_time": "2026-12-12T11:10:45Z",
+  "run_date": "2026-12-12",
   "first_run_date": "2026-11-18",
-  "days_with_success": 23,
+  "days_with_success": 24,
   "items": 522,
   "new_today": 0,
   "gone_today": 0,
@@ -30,8 +30,8 @@
     }
   ],
   "previous": {
-    "espn_players": "2026-12-10",
-    "espn_teams": "2026-12-10"
+    "espn_players": "2026-12-11",
+    "espn_teams": "2026-12-11"
   },
   "new_items": [],
   "gone_items": []
