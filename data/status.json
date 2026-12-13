@@ -1,16 +1,16 @@
 {
-  "run_time": "2026-12-12T11:10:45Z",
-  "run_date": "2026-12-12",
+  "run_time": "2026-12-13T17:49:50Z",
+  "run_date": "2026-12-13",
   "first_run_date": "2026-11-18",
-  "days_with_success": 24,
-  "items": 522,
-  "new_today": 0,
+  "days_with_success": 25,
+  "items": 523,
+  "new_today": 1,
   "gone_today": 0,
   "sources": [
     {
       "name": "espn_players",
       "ok": true,
-      "count": 492,
+      "count": 493,
       "format": "json",
       "error": ""
     },
@@ -30,9 +30,16 @@
     }
   ],
   "previous": {
-    "espn_players": "2026-12-11",
-    "espn_teams": "2026-12-11"
+    "espn_players": "2026-12-12",
+    "espn_teams": "2026-12-12"
   },
-  "new_items": [],
+  "new_items": [
+    {
+      "item_id": "player-4397114",
+      "item": "Cormac Ryan",
+      "team": "MIL",
+      "source": "espn_players"
+    }
+  ],
   "gone_items": []
 }
