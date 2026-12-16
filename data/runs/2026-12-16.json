@@ -1,0 +1,36 @@
+{
+  "run_time": "2026-12-16T12:33:01Z",
+  "date": "2026-12-16",
+  "sources": [
+    {
+      "name": "espn_players",
+      "format": "json",
+      "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byathlete",
+      "ok": true,
+      "count": 498,
+      "bytes": 6524907,
+      "error": "",
+      "seconds": 0.3
+    },
+    {
+      "name": "espn_teams",
+      "format": "json",
+      "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/statistics/byteam",
+      "ok": true,
+      "count": 30,
+      "bytes": 271435,
+      "error": "",
+      "seconds": 0.1
+    },
+    {
+      "name": "espn_standings",
+      "format": "json",
+      "url": "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings",
+      "ok": true,
+      "count": 30,
+      "bytes": 165110,
+      "error": "",
+      "seconds": 0.6
+    }
+  ]
+}
