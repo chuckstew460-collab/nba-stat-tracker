@@ -1,10 +1,10 @@
 {
-  "run_time": "2026-12-16T12:33:01Z",
-  "run_date": "2026-12-16",
+  "run_time": "2026-12-17T09:55:01Z",
+  "run_date": "2026-12-17",
   "first_run_date": "2026-11-18",
-  "days_with_success": 26,
+  "days_with_success": 27,
   "items": 528,
-  "new_today": 5,
+  "new_today": 0,
   "gone_today": 0,
   "sources": [
     {
@@ -30,40 +30,9 @@
     }
   ],
   "previous": {
-    "espn_players": "2026-12-13",
-    "espn_teams": "2026-12-13"
+    "espn_players": "2026-12-16",
+    "espn_teams": "2026-12-16"
   },
-  "new_items": [
-    {
-      "item_id": "player-4431695",
-      "item": "Drew Timme",
-      "team": "PHX",
-      "source": "espn_players"
-    },
-    {
-      "item_id": "player-4431714",
-      "item": "Jalen Wilson",
-      "team": "ATL",
-      "source": "espn_players"
-    },
-    {
-      "item_id": "player-4702745",
-      "item": "Amari Williams",
-      "team": "BOS",
-      "source": "espn_players"
-    },
-    {
-      "item_id": "player-5106708",
-      "item": "John Ukomadu",
-      "team": "WSH",
-      "source": "espn_players"
-    },
-    {
-      "item_id": "player-6440",
-      "item": "Tobias Harris",
-      "team": "SA",
-      "source": "espn_players"
-    }
-  ],
+  "new_items": [],
   "gone_items": []
 }
