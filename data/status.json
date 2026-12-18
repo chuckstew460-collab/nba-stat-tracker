@@ -1,16 +1,16 @@
 {
-  "run_time": "2026-12-17T09:55:01Z",
-  "run_date": "2026-12-17",
+  "run_time": "2026-12-18T13:55:24Z",
+  "run_date": "2026-12-18",
   "first_run_date": "2026-11-18",
-  "days_with_success": 27,
-  "items": 528,
-  "new_today": 0,
+  "days_with_success": 28,
+  "items": 529,
+  "new_today": 1,
   "gone_today": 0,
   "sources": [
     {
       "name": "espn_players",
       "ok": true,
-      "count": 498,
+      "count": 499,
       "format": "json",
       "error": ""
     },
@@ -30,9 +30,16 @@
     }
   ],
   "previous": {
-    "espn_players": "2026-12-16",
-    "espn_teams": "2026-12-16"
+    "espn_players": "2026-12-17",
+    "espn_teams": "2026-12-17"
   },
-  "new_items": [],
+  "new_items": [
+    {
+      "item_id": "player-4397689",
+      "item": "Drew Peterson",
+      "team": "CHI",
+      "source": "espn_players"
+    }
+  ],
   "gone_items": []
 }
