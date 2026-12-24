@@ -1,10 +1,10 @@
 {
-  "run_time": "2026-12-23T10:06:34Z",
-  "run_date": "2026-12-23",
+  "run_time": "2026-12-24T11:30:27Z",
+  "run_date": "2026-12-24",
   "first_run_date": "2026-11-18",
-  "days_with_success": 33,
+  "days_with_success": 34,
   "items": 531,
-  "new_today": 1,
+  "new_today": 0,
   "gone_today": 0,
   "sources": [
     {
@@ -30,16 +30,9 @@
     }
   ],
   "previous": {
-    "espn_players": "2026-12-22",
-    "espn_teams": "2026-12-22"
+    "espn_players": "2026-12-23",
+    "espn_teams": "2026-12-23"
   },
-  "new_items": [
-    {
-      "item_id": "player-4697268",
-      "item": "Kam Jones",
-      "team": "MIL",
-      "source": "espn_players"
-    }
-  ],
+  "new_items": [],
   "gone_items": []
 }
