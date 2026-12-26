@@ -1,16 +1,16 @@
 {
-  "run_time": "2026-12-25T13:51:27Z",
-  "run_date": "2026-12-25",
+  "run_time": "2026-12-26T13:09:06Z",
+  "run_date": "2026-12-26",
   "first_run_date": "2026-11-18",
-  "days_with_success": 35,
-  "items": 534,
-  "new_today": 3,
+  "days_with_success": 36,
+  "items": 535,
+  "new_today": 1,
   "gone_today": 0,
   "sources": [
     {
       "name": "espn_players",
       "ok": true,
-      "count": 504,
+      "count": 505,
       "format": "json",
       "error": ""
     },
@@ -30,26 +30,14 @@
     }
   ],
   "previous": {
-    "espn_players": "2026-12-24",
-    "espn_teams": "2026-12-24"
+    "espn_players": "2026-12-25",
+    "espn_teams": "2026-12-25"
   },
   "new_items": [
     {
-      "item_id": "player-4279143",
-      "item": "Tyreke Key",
-      "team": "TOR",
-      "source": "espn_players"
-    },
-    {
-      "item_id": "player-4683860",
-      "item": "Quadir Copeland",
-      "team": "HOU",
-      "source": "espn_players"
-    },
-    {
-      "item_id": "player-5105553",
-      "item": "Julian Phillips",
-      "team": "HOU",
+      "item_id": "player-3934673",
+      "item": "Donte DiVincenzo",
+      "team": "MIN",
       "source": "espn_players"
     }
   ],
